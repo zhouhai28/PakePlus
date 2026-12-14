@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>底部启动选股系统 · V3.20</title>
+<title>底部启动选股系统 · V3.21</title>
 <style>
 :root{
   --bg:#080e1c; --panel:#0f1a2e; --panel2:#111f36; --line:#1d2c47;
@@ -59,14 +59,18 @@ th.l,td.l{text-align:left}
 td{padding:10px 8px;border-bottom:1px solid #142035;text-align:right;white-space:nowrap}
 tbody tr.row{cursor:pointer;transition:background .15s}
 tbody tr.row:hover{background:#12203a}
+tbody tr.row.active{background:#16294a;box-shadow:inset 3px 0 0 var(--blue)}
+tbody tr.row.active td{color:var(--text)}
 tbody tr.detail td{background:#0b1626;padding:0;border-bottom:1px solid var(--line)}
-.detail-box{padding:14px 16px;display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
-.detail-box h4{margin:0 0 6px;font-size:12px;color:var(--dim);font-weight:500;letter-spacing:.8px}
-.detail-box ul{margin:0;padding-left:16px;color:#c7d5ec;font-size:12.5px}
-.detail-box li{margin:3px 0}
-.subscores{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.subscores div{background:#0f1c30;border:1px solid #17253d;border-radius:8px;padding:6px 8px;font-size:11.5px;color:var(--muted)}
-.subscores b{display:block;color:var(--text);font-size:13px}
+.detail-box{padding:12px 14px;display:grid;grid-template-columns:1.5fr .95fr;gap:16px;align-items:start}
+.detail-box h4{margin:0 0 5px;font-size:11px;color:var(--dim);font-weight:600;letter-spacing:.6px}
+.detail-box ul{margin:0;padding-left:15px;color:#c7d5ec;font-size:12px;line-height:1.55}
+.detail-box li{margin:2px 0}
+.detail-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:10px}
+.detail-sec+.detail-sec{margin-top:10px}
+.subscores{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+.subscores div{background:#0f1c30;border:1px solid #17253d;border-radius:7px;padding:5px 8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.subscores b{color:var(--text);font-size:12.5px;font-variant-numeric:tabular-nums}
 .grade{font-weight:600}
 .g-S{color:var(--gold)}.g-A{color:var(--green)}.g-B{color:var(--blue)}.g-C{color:var(--muted)}
 .up{color:var(--red)}.down{color:var(--green)}
@@ -107,6 +111,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
 #evalBody li{margin:3px 0}
 @media(max-width:760px){
   .detail-box{grid-template-columns:1fr}
+  .detail-cols{grid-template-columns:1fr;gap:8px}
   th:nth-child(4),td:nth-child(4),th:nth-child(6),td:nth-child(6){display:none}
 }
 </style>
@@ -115,7 +120,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
 <div class="wrap">
   <header>
     <div>
-      <h1>底部启动选股系统<span class="v">V3.20</span></h1>
+      <h1>底部启动选股系统<span class="v">V3.21</span></h1>
       <p class="sub">全市场扫描 · 五维评分 · 环境自适应 · 历史复盘校验</p>
     </div>
     <div class="toolbar">
@@ -157,12 +162,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
     <h2>运行状态</h2>
     <div class="progress">
       <div class="bar"><i id="pbar"></i></div>
-      <div class="ptext"><span id="pmsg">点击「开始选股」抓取最新行情并运行 V3.20 策略</span><span id="ppct">0%</span></div>
+      <div class="ptext"><span id="pmsg">点击「开始选股」抓取最新行情并运行 V3.21 策略</span><span id="ppct">0%</span></div>
     </div>
   </div>
 
   <div class="card" id="resultCard" style="display:none">
-    <h2>V3.20 推荐标的</h2>
+    <h2>V3.21 推荐标的</h2>
     <div id="resultBody"></div>
     <div class="rowbtn">
       <button id="exportJson" class="ghost">导出 JSON</button>
@@ -175,8 +180,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
     <div class="watch" id="watchBody"></div>
   </div>
 
+  <div class="card" id="scanHistoryCard" style="display:none">
+    <h2>选股记录（本机保存） <span class="pill" style="font-weight:400">双击记录行回放</span></h2>
+    <div class="bt-note" style="margin:-4px 0 10px">记录每次「开始选股」的入选与观察名单；双击记录行可回放当次的市场环境与选股结果。</div>
+    <div id="scanHistoryBody"></div>
+    <div class="rowbtn"><button id="scanClearHistory" class="ghost">清空记录</button></div>
+  </div>
+
   <div class="card" id="evalCard">
-    <h2>个股评测：按 V3.20 规则检验单只股票</h2>
+    <h2>个股评测：按 V3.21 规则检验单只股票</h2>
     <div class="bt-toolbar">
       <label>代码或名称 <input type="text" id="evalCode" placeholder="如 688981 / 中芯国际" style="width:190px"></label>
       <button id="evalRun" class="primary">开始评测</button>
@@ -185,9 +197,9 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
   </div>
 
   <div class="card" id="btCard">
-    <h2>历史复盘：用当前 V3.20 规则回看历史</h2>
+    <h2>历史复盘：用当前 V3.21 规则回看历史</h2>
     <div class="bt-toolbar">
-      <label>截止日 <input type="date" id="btDate" min="2024-06-03"></label>
+      <label>复盘区间 <input type="date" id="btDate" min="2024-06-03"> 至 <input type="date" id="btDateEnd" min="2024-06-03"></label>
       <label>核心周期
         <select id="btHorizon">
           <option value="3M">3 个月（63 交易日）</option>
@@ -201,7 +213,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
     </div>
     <div class="progress">
       <div class="bar"><i id="btBar"></i></div>
-      <div class="ptext"><span id="btMsg">选择历史日期，用该日及之前的数据选股，再用之后真实行情验证</span><span id="btPct">0%</span></div>
+      <div class="ptext"><span id="btMsg">选择复盘区间（起始日与结束日可相同），用区间内每个交易日及之前的数据选股，再用之后真实行情验证</span><span id="btPct">0%</span></div>
     </div>
     <div id="btSummary"></div>
     <div id="btBody"></div>
@@ -209,13 +221,6 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover{opacity:1}
       <button id="btExportJson" class="ghost">导出复盘 JSON</button>
       <span class="pill" id="btPill"></span>
     </div>
-  </div>
-
-  <div class="card" id="scanHistoryCard" style="display:none">
-    <h2>选股记录（本机保存） <span class="pill" style="font-weight:400">双击记录行回放</span></h2>
-    <div class="bt-note" style="margin:-4px 0 10px">记录每次「开始选股」的入选与观察名单；双击记录行可回放当次的市场环境与选股结果。</div>
-    <div id="scanHistoryBody"></div>
-    <div class="rowbtn"><button id="scanClearHistory" class="ghost">清空记录</button></div>
   </div>
 
   <div class="card" id="btHistoryCard" style="display:none">
@@ -968,18 +973,18 @@ function makeV3(rec, regime, score, watchOnly) {
   }
   if (!watchOnly && regime.maxPositions > 0) {
     const reasonLines = [
-      `V3.20 市场环境为“${regime.label}”：${regime.advice}`,
-      `V3.20 以 ATR 校准预期空间，预计 1-3 个月核心区间 ${pctS(out.expLow)}~${pctS(out.expHigh)}，止损 ${pctS(out.riskPct, 1)}；浮盈 ≥${pctS(out.trailActivate, 0)} 后启动移动止盈，自最高价回落 ${pctS(out.trailPct, 0)} 收盘离场；浮盈 ≥8% 后若收盘跌破 +2% 且跌破 MA20 则锁盈离场。`,
+      `V3.21 市场环境为“${regime.label}”：${regime.advice}`,
+      `V3.21 以 ATR 校准预期空间，预计 1-3 个月核心区间 ${pctS(out.expLow)}~${pctS(out.expHigh)}，止损 ${pctS(out.riskPct, 1)}；浮盈 ≥${pctS(out.trailActivate, 0)} 后启动移动止盈，自最高价回落 ${pctS(out.trailPct, 0)} 收盘离场；浮盈 ≥8% 后若收盘跌破 +2% 且跌破 MA20 则锁盈离场。`,
     ];
     if (gapChase) {
-      reasonLines.push(`V3.20 跳空保护：今日已高开 ${pctS(a.changePct)}，超过 ${pctS(CFG.GAP_MAX, 0)} 上限，本次不建仓。`);
+      reasonLines.push(`V3.21 跳空保护：今日已高开 ${pctS(a.changePct)}，超过 ${pctS(CFG.GAP_MAX, 0)} 上限，本次不建仓。`);
     }
     out.reasons = rec.reasons.concat(reasonLines);
-    out.risks = rec.risks.concat(["V3.20 为环境自适应策略；若市场状态判断错误，可能错过快速反转或承受回撤。"]);
+    out.risks = rec.risks.concat(["V3.21 为环境自适应策略；若市场状态判断错误，可能错过快速反转或承受回撤。"]);
   }
   if (!watchOnly && regime.maxPositions > 0 && isRightPh) {
     out.reasons = out.reasons.concat([
-      `V3.20 右侧趋势：以 ATR 推算未来 3 个月空间 ${pctS(out.exp3m)}${out.meets30 ? "，达到 30% 目标" : "，暂未达 30% 目标"}；按趋势跟随持有，回踩 MA20 不破可加仓，跌破 ${stop.toFixed(2)} 或 MA60 走平即退出。`,
+      `V3.21 右侧趋势：以 ATR 推算未来 3 个月空间 ${pctS(out.exp3m)}${out.meets30 ? "，达到 30% 目标" : "，暂未达 30% 目标"}；按趋势跟随持有，回踩 MA20 不破可加仓，跌破 ${stop.toFixed(2)} 或 MA60 走平即退出。`,
     ]);
   }
   out.outlook1m = `${regime.label}环境：1 个月内以${isRightPh ? "趋势延续/回踩确认" : a.phaseCode === "launch1" ? "突破确认" : "放量启动"}为主，预期空间 ${pctS(out.expLow)}~${pctS(out.expHigh)}；跌破 ${stop.toFixed(2)} 失效，浮盈启动后按最高价回落 ${pctS(out.trailPct, 0)} 止盈。`;
@@ -998,7 +1003,9 @@ function selectV3(scored, regime) {
     const sc = computeV2Score(r, regime);
     meta.set(r, { sc, out: makeV3(r, regime, sc, false) });
   }
-  const bucket = (s) => Math.floor(s / 5);
+  // V3.20 排序修正：85 分以上与 80–85 合并为同一桶（桶 16），
+  // 档内先按盈亏比排序，避免高分尾部无条件挤占高赔率标的。
+  const bucket = (s) => Math.min(16, Math.floor(s / 5));
   cands.sort((x, y) => {
     const a = meta.get(x), b = meta.get(y);
     if (bucket(a.sc) !== bucket(b.sc)) return bucket(b.sc) - bucket(a.sc);
@@ -2524,10 +2531,11 @@ function renderRegime(regime, st) {
 function rowHtml(r, i, live) {
   const a = r.a;
   const space = `+${(r.expLow * 100).toFixed(0)}%~+${(r.expHigh * 100).toFixed(0)}%`;
-  // 回放模式（传入 live Map）额外显示最新价与相对买入价的涨跌幅
+  const target = r.targetPrice != null ? r.targetPrice.toFixed(2) : "—";
+  // 当前价：实时扫描即建议买入价（当日收盘）；回放时由 live Map 提供最新收盘价，取不到则显示 —
   const q = live ? live.get(a.code) : null;
-  const liveCells = live === undefined ? "" : `<td>${q && q.price != null ? q.price.toFixed(2) : "—"}</td>
-    <td class="${q && q.chg != null ? cls(q.chg) : "muted"}">${q && q.chg != null ? fmt(q.chg) : "—"}</td>`;
+  const cur = live === undefined ? a.price : (q && q.price != null ? q.price : null);
+  const chg = live === undefined ? 0 : (q && q.chg != null ? q.chg : null);
   return `<tr class="row" data-i="${i}">
     <td class="l">${i + 1}</td>
     <td class="l code">${a.code}</td>
@@ -2536,14 +2544,17 @@ function rowHtml(r, i, live) {
     <td class="l grade g-${r.gradeCode}">${r.grade}</td>
     <td>${r.total.toFixed(1)}</td>
     <td>${r.certainty.toFixed(0)}</td>
-    <td>${a.price.toFixed(2)}</td>${liveCells}
+    <td title="建议买入价：按当日收盘价分批介入，具体点位见展开的介入计划">${a.price.toFixed(2)}</td>
+    <td class="down" title="收盘跌破即离场，跳空低开按开盘价成交">${r.invalidation.toFixed(2)} (${(r.riskPct * 100).toFixed(1)}%)</td>
+    <td class="up" title="预期上沿参考价，触达后按移动止盈/锁盈规则离场，非硬性卖点">${target}</td>
+    <td title="最近一个交易日收盘价，回放历史记录时自动更新">${cur == null ? "—" : cur.toFixed(2)}</td>
+    <td class="${chg == null ? "muted" : (chg === 0 ? "muted" : cls(chg))}" title="收益率 = 当前价 / 建议买入价 - 1">${chg == null ? "—" : (chg === 0 ? "0.0%" : fmt(chg))}</td>
     <td class="up">${space}</td>
-    <td class="muted">${r.invalidation.toFixed(2)} (${(r.riskPct * 100).toFixed(1)}%)</td>
     <td>${r.riskReward.toFixed(2)}</td>
   </tr>`;
 }
 
-function detailHtml(r, live) {
+function detailHtml(r) {
   const a = r.a;
   const sub = [
     ["底部结构", r.scores.bottom], ["启动信号", r.scores.launch],
@@ -2559,16 +2570,19 @@ function detailHtml(r, live) {
     ["ATR%", a.atrPct.toFixed(1) + "%"], ["止损", r.riskPct.toFixed(1) + "%"],
     ...(r.exp3m != null ? [["3 个月空间", (r.exp3m * 100).toFixed(0) + "%" + (r.meets30 ? " ✓" : "")]] : []),
   ].map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join("");
-  return `<tr class="detail"><td colspan="${live === undefined ? 11 : 13}"><div class="detail-box">
+  return `<tr class="detail"><td colspan="14"><div class="detail-box">
     <div>
-      <h4>推荐理由</h4><ul>${r.reasons.map((x) => `<li>${x}</li>`).join("")}</ul>
-      <h4 style="margin-top:10px">风险提示</h4><ul>${r.risks.map((x) => `<li>${x}</li>`).join("")}</ul>
-      <h4 style="margin-top:10px">介入与展望</h4>
-      <ul><li>${r.entryPlan}</li><li>1 个月：${r.outlook1m}</li><li>3 个月：${r.outlook3m}</li></ul>
+      <div class="detail-cols">
+        <div class="detail-sec"><h4>推荐理由</h4><ul>${r.reasons.map((x) => `<li>${x}</li>`).join("")}</ul></div>
+        <div class="detail-sec"><h4>风险提示</h4><ul>${r.risks.map((x) => `<li>${x}</li>`).join("")}</ul></div>
+      </div>
+      <div class="detail-sec"><h4>介入与展望</h4>
+        <ul><li>${r.entryPlan}</li><li>1 个月：${r.outlook1m}</li><li>3 个月：${r.outlook3m}</li></ul>
+      </div>
     </div>
     <div>
-      <h4>五维评分</h4><div class="subscores">${sub}</div>
-      <h4 style="margin-top:10px">关键指标</h4><div class="subscores">${metrics}</div>
+      <div class="detail-sec"><h4>五维评分</h4><div class="subscores">${sub}</div></div>
+      <div class="detail-sec"><h4>关键指标</h4><div class="subscores">${metrics}</div></div>
     </div>
   </div></td></tr>`;
 }
@@ -2586,29 +2600,32 @@ function renderResults(picked, watch, regime, st, liveMap) {
       仅保留观察名单跟踪。${watch.length ? "" : "本次未生成观察名单。"}</p>
     </div>`;
   } else {
-    // 回放模式（liveMap）用「买入价 / 最新价 / 涨跌」替代实时扫描的「现价」
-    const priceHead = liveMap === undefined
-      ? `<th>现价</th>`
-      : `<th title="回放记录中的买入价（选中当日收盘）">买入价</th><th title="回放时获取的最新收盘价">最新价</th><th>涨跌幅</th>`;
+    // 统一列：建议买入 / 止损 / 止盈 / 当前价 / 收益率（回放时当前价与收益率自动更新）
     body.innerHTML = `<table><thead><tr>
       <th class="l">#</th><th class="l">代码</th><th class="l">名称</th><th class="l">阶段</th>
-      <th class="l">评级</th><th>评分</th><th>确定性</th>${priceHead}<th>1-3月空间</th>
-      <th>失效位</th><th>盈亏比</th></tr></thead>
-      <tbody>${picked.map((r, i) => rowHtml(r, i, liveMap)).join("")}${picked.map((r) => detailHtml(r, liveMap)).join("")}</tbody></table>` +
+      <th class="l">评级</th><th>评分</th><th>确定性</th><th>建议买入</th><th>止损价</th><th>止盈价</th>
+      <th>当前价</th><th>收益率</th><th>1-3月空间</th><th>盈亏比</th></tr></thead>
+      <tbody>${picked.map((r, i) => rowHtml(r, i, liveMap)).join("")}${picked.map(detailHtml).join("")}</tbody></table>` +
       (liveMap !== undefined
-        ? `<div class="bt-note">最新价为回放时获取的最近一个交易日收盘价${liveMap.quoteDate ? `（数据截至 ${liveMap.quoteDate}）` : ""}；涨跌幅 = 最新价 / 买入价 - 1，用于回看当时所选股票的实际表现。</div>`
+        ? `<div class="bt-note">当前价为回放时获取的最近一个交易日收盘价${liveMap.quoteDate ? `（数据截至 ${liveMap.quoteDate}）` : ""}；收益率 = 当前价 / 建议买入价 - 1，用于回看当时所选股票的实际表现。</div>`
         : "");
     const rows = Array.from(body.querySelectorAll("tr.row"));
-    rows.forEach((tr) => tr.addEventListener("click", () => {
-      const detail = tr.nextElementSibling;
-      if (detail && detail.classList.contains("detail")) {
-        detail.style.display = detail.style.display === "none" ? "" : "none";
-      }
-    }));
-    // 默认只展开第一只
     const details = Array.from(body.querySelectorAll("tr.detail"));
+    const activate = (tr) => {
+      const target = tr.nextElementSibling;
+      rows.forEach((r) => r.classList.toggle("active", r === tr));
+      details.forEach((d) => { d.style.display = (d === target) ? "" : "none"; });
+      if (target && target.scrollIntoView && tr.getBoundingClientRect().top < 0) {
+        target.scrollIntoView({ block: "nearest" });
+      }
+    };
+    rows.forEach((tr) => {
+      tr.addEventListener("click", () => activate(tr));
+      tr.addEventListener("dblclick", () => activate(tr));
+    });
+    // 默认展示第一只的详情
     details.forEach((d) => { d.style.display = "none"; });
-    if (details[0]) details[0].style.display = "";
+    if (rows[0]) activate(rows[0]);
   }
 
   $("watchCard").style.display = watch.length ? "block" : "none";
@@ -2629,7 +2646,7 @@ function toRow(r) {
   const a = r.a;
   return {
     "代码": a.code, "名称": a.name, "行业": a.industry, "现价": +a.price.toFixed(2),
-    "阶段": a.phase, "等级": r.grade, "V3.20评分": +r.total.toFixed(1),
+    "阶段": a.phase, "等级": r.grade, "V3.21评分": +r.total.toFixed(1),
     "确定性": +r.certainty.toFixed(1), "市值(亿)": +(a.marketCap / 1e8).toFixed(1),
     "PE": +a.pe.toFixed(1), "ROE%": +a.roe.toFixed(2), "营收增速%": +a.revGrowth.toFixed(1),
     "净利增速%": +a.profitGrowth.toFixed(1), "毛利率%": +a.grossMargin.toFixed(1),
@@ -2731,7 +2748,7 @@ async function exportJson() {
   toast("正在导出 JSON…");
   try {
     const payload = { stats: state.stats, picks: state.picked.map(toRow), watchlist: state.watch.map(toRow) };
-    const r = await download(`选股_V3.20_${state.dataDate || "latest"}.json`, JSON.stringify(payload, null, 2), "application/json");
+    const r = await download(`选股_V3.21_${state.dataDate || "latest"}.json`, JSON.stringify(payload, null, 2), "application/json");
     if (r.status === "saved") { setProgress(0, `已导出到：${r.path}`); toast(`已导出到：\n${r.path}`); }
     else if (r.status === "cancelled") toast("已取消导出");
     else { setProgress(0, "已触发浏览器下载"); toast("已触发浏览器下载"); }
@@ -2888,10 +2905,12 @@ function realizedMTM(r) {
 
 async function runBacktest() {
   if (state.running) return;
-  const asof = $("btDate").value;
+  const from = $("btDate").value;
+  const to = $("btDateEnd").value;
   const today = new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(asof)) { setBt(0, "请先选择复盘截止日"); return; }
-  if (asof >= today) { setBt(0, "复盘截止日必须早于今天"); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) { setBt(0, "请先选择复盘起止日"); return; }
+  if (from > to) { setBt(0, "复盘起始日不能晚于结束日"); return; }
+  if (to >= today) { setBt(0, "复盘结束日必须早于今天"); return; }
 
   state.running = true; state.cancelled = false;
   $("btRun").disabled = true; $("run").disabled = true; $("stop").disabled = false;
@@ -2899,25 +2918,38 @@ async function runBacktest() {
   $("btActions").style.display = "none";
   const started = Date.now();
   try {
-    const days = (Date.parse(today) - Date.parse(asof)) / 864e5;
-    const need = Math.round(clip(240 + days * 0.72, 340, 900));
+    const days = (Date.parse(today) - Date.parse(from)) / 864e5;
+    const need = Math.round(clip(240 + days * 0.72, 340, 1200));
     const fullLmt = Math.max(need, 340);
     setBt(2, `获取指数（${need} 根）与全市场快照 …`);
     const [uni, idxAll] = await Promise.all([fetchUniverse("获取快照"), fetchIndexBars(need)]);
     const targetDate = idxAll.length ? idxAll[idxAll.length - 1].d : today;
-    const idxBars = idxAll.filter((b) => b.d <= asof);
-    if (idxBars.length < 90) throw new Error("该日期的历史数据不足，请选择近两年的日期");
-    const idxCloses = idxBars.map((b) => b.c);
-    const idxLast = idxCloses[idxCloses.length - 1];
-    const idxRet20 = idxLast / idxCloses[idxCloses.length - 21] - 1;
-    const idxRet60 = idxLast / idxCloses[idxCloses.length - 61] - 1;
-    const idxMa20 = mean(idxCloses.slice(-20));
-    const idxMa60 = mean(idxCloses.slice(-60));
-    const r20 = [];
-    for (let i = idxCloses.length - 20; i < idxCloses.length; i++) r20.push(idxCloses[i] / idxCloses[i - 1] - 1);
-    const m20 = mean(r20);
-    const vol20 = Math.sqrt(r20.reduce((s, v) => s + (v - m20) ** 2, 0) / (r20.length - 1)) * Math.sqrt(252);
-    const asofBar = idxBars[idxBars.length - 1].d;
+    // 区间内每个交易日都要单独复盘
+    const dayIdx = [];
+    for (let i = 0; i < idxAll.length; i++) if (idxAll[i].d >= from && idxAll[i].d <= to) dayIdx.push(i);
+    // 区间内无交易日（如只选了周末）：回落到结束日之前最近的一个交易日
+    if (!dayIdx.length) {
+      const e = upperBoundByDate(idxAll, to);
+      if (e > 0) dayIdx.push(e - 1);
+      else throw new Error("所选区间内没有交易日，请检查日期");
+    }
+    if (dayIdx.length > 30) throw new Error(`一次最多复盘 30 个交易日（当前区间 ${dayIdx.length} 个），请缩小日期范围`);
+    const dayCtx = dayIdx.map((i) => {
+      const closes = idxAll.slice(0, i + 1).map((b) => b.c);
+      const n = closes.length;
+      if (n < 90) throw new Error("区间起始日的指数历史不足，请把起始日往后调");
+      const r20 = [];
+      for (let k = n - 20; k < n; k++) r20.push(closes[k] / closes[k - 1] - 1);
+      const m20 = mean(r20);
+      return {
+        asof: idxAll[i].d, asofBar: idxAll[i].d,
+        ret20: closes[n - 1] / closes[n - 21] - 1,
+        ret60: closes[n - 1] / closes[n - 61] - 1,
+        vol20: Math.sqrt(r20.reduce((s, v) => s + (v - m20) ** 2, 0) / (r20.length - 1)) * Math.sqrt(252),
+        ma20: mean(closes.slice(n - 20)), ma60: mean(closes.slice(n - 60)),
+        idxClose: closes[n - 1],
+      };
+    });
 
     let cands = [];
     for (const r of uni.rows) {
@@ -2938,211 +2970,271 @@ async function runBacktest() {
     if (limit) { cands.sort((a, b) => b.amount - a.amount); cands = cands.slice(0, limit); }
     if (!cands.length) throw new Error("预过滤后无候选股票");
 
-    const analyses = [];
-    const barsKeep = new Map();
-    let done = 0, failed = 0, btHits = 0, btIncOk = 0, btFullOk = 0, btFilledRoots = 0, lastPaint = 0;
-    const btFailed = [];
-    const kstats = newKlineStats();
-    const btCacheOpts = {
-      targetDate, fullLmt, stats: kstats,
-      covers: (bs) => {
-        const cut = upperBoundByDate(bs, asof);
-        return cut >= 205 && cut < bs.length;
-      },
-      needFull: (bs) => upperBoundByDate(bs, asof) < 205,
-    };
-
-    function btAnalyze(m, bars) {
-      // 回测聚焦成长/创新方向，传统行业不参与规则调校
-      if (isLegacyIndustry(m.industry)) return;
-      const cut = upperBoundByDate(bars, asof);
-      if (cut < 200) return;
-      const up = bars.slice(0, cut);
-      const lastBar = up[cut - 1];
-      const price = lastBar.c;
-      const prev = cut > 1 ? up[cut - 2].c : price;
-      const shares = m.price > 0 && m.mcap > 0 ? m.mcap / m.price : 0;
-      if (!(price > 0) || !(shares > 0)) return;
-      const mcap = shares * price;
-      const amount = lastBar.v * 100 * price;
-      const turnover = (lastBar.v * 100 / shares) * 100;
-      if (price < CFG.MIN_PRICE || price > CFG.MAX_PRICE) return;
-      if (mcap < CFG.MIN_MCAP || mcap > CFG.MAX_MCAP) return;
-      if (amount < CFG.MIN_AMOUNT) return;
-      if (turnover < CFG.MIN_TURNOVER || turnover > CFG.MAX_TURNOVER) return;
-      const scale = m.price > 0 ? price / m.price : 1;
-      const a = analyzeStock({
-        code: m.code, name: m.name, industry: m.industry, changePct: price / prev - 1,
-        pe: m.pe > 0 ? m.pe * scale : -1, pb: m.pb > 0 ? m.pb * scale : 0,
-        marketCap: mcap, amount, turnover,
-        revGrowth: m.revGrowth, profitGrowth: m.profitGrowth, roe: m.roe,
-        grossMargin: m.grossMargin, debtRatio: m.debtRatio,
-      }, up, idxRet20, idxRet60);
-      if (!a) return;
-      analyses.push(a);
-      if (isTargetPhase(a)) barsKeep.set(a.code, bars);
-    }
-
-    const CHUNK = 400;
-    for (let ci = 0; ci < cands.length; ci += CHUNK) {
-      if (state.cancelled) break;
-      const part = cands.slice(ci, ci + CHUNK);
-      const cmap = await cache.getMany(part.map((m) => m.code));
-      const puts = [];
-      // V3.18：复盘并发与主扫描对齐 12
-      await mapLimit(part, 12, async (m) => {
-        const loaded = await loadKlineVerified(m.code, cmap.get(m.code), {
-          ...btCacheOpts, timeout: 15000,
-        });
-        if (!loaded.bars) { failed++; btFailed.push(m); return; }
-        if (loaded.from === "cache") btHits++;
-        else if (loaded.from === "incremental") { btIncOk++; btFilledRoots += loaded.filled || 0; }
-        else btFullOk++;
-        if (loaded.changed) puts.push(loaded.rec);
-        btAnalyze(m, loaded.bars);
-      }, () => {
-        done++;
-        const now = Date.now();
-        if (now - lastPaint > 120) {
-          lastPaint = now;
-          setBt(10 + (done / cands.length) * 70,
-            `计算 ${done}/${cands.length}（命中 ${btHits}，增量 ${btIncOk}，全量重建 ${btFullOk}，补缺 ${btFilledRoots} 根，失败 ${failed}）`);
-        }
-      });
-      if (puts.length) await cache.putMany(puts);
-    }
-    // V3.12：失败队列二次补拉（腾讯优先、2 并发），避免网络抖动造成大面积缺失
-    if (!state.cancelled && btFailed.length) {
-      const rl = btFailed.slice(0, 800);
-      const retryMap = await cache.getMany(rl.map((m) => m.code));
-      const puts = [];
-      let rf = 0;
-      await mapLimit(rl, 2, async (m) => {
-        const loaded = await loadKlineVerified(m.code, retryMap.get(m.code), {
-          ...btCacheOpts, timeout: 20000, forceFull: true, forceTencent: true,
-        });
-        if (loaded.bars) {
-          if (loaded.changed) puts.push(loaded.rec);
-          btAnalyze(m, loaded.bars);
-          failed = Math.max(0, failed - 1);
-        }
-        rf++;
-        if (rf % 20 === 0) setBt(80 + (rf / rl.length) * 3, `补拉 ${rf}/${rl.length}`);
-      });
-      if (puts.length) await cache.putMany(puts);
-    }
-    if (state.cancelled) throw new Error("已取消");
-
-    setBt(84, `判定环境并选股（已分析 ${analyses.length} 只）…`);
-    let above = 0;
-    for (const a of analyses) if (a.price > a.ma20) above++;
-    const breadth = analyses.length ? above / analyses.length : 0;
-    const regime = assessRegime({
-      breadth, ret20: idxRet20, ret60: idxRet60, vol20,
-      above20: idxLast > idxMa20, above60: idxLast > idxMa60,
-    });
-    const rank = { S: 0, A: 1, B: 2, C: 3 };
-    const scored = analyses
-      .filter(isTargetPhase)
-      .map(scoreStock)
-      .sort((x, y) => (rank[x.gradeCode] - rank[y.gradeCode]) || (y.certainty - x.certainty) || (y.total - x.total));
-    const picked = selectV3(scored, regime);
-    const pickedCodes = new Set(picked.map((r) => r.a.code));
-    const watch = watchlistV3(scored, regime, 8).filter((r) => !pickedCodes.has(r.a.code)).slice(0, 5);
-
-    const bench = evalForward(idxAll, asof, null);
     const hKey = $("btHorizon").value;
     const hMap = { "1M": "r1", "2M": "r2", "3M": "r3" };
     const hv = hMap[hKey];
-    const rows = picked.map((r) => {
-      const ev = evalForward(barsKeep.get(r.a.code) || [], asof, r) || {};
-      const excess = ev[hv] != null && bench && bench[hv] != null ? ev[hv] - bench[hv] : null;
-      return {
-        code: r.a.code, name: r.a.name, phase: r.a.phase, grade: r.grade, gradeCode: r.gradeCode,
-        score: +r.total.toFixed(1), entry: ev.entry != null ? +ev.entry.toFixed(2) : null,
-        r1: ev.r1, r2: ev.r2, r3: ev.r3, realized: ev.realized, excess, maxDD: ev.maxDD,
-        stopHit: !!ev.stopHit, trailHit: !!ev.trailHit,
-        stop: +r.invalidation.toFixed(2), trailPct: r.trailPct, trailActivate: r.trailActivate,
-        peakRet: ev.peakRet, exitReason: ev.exitReason || null,
-        expectedTop: +r.targetPrice.toFixed(2),
+    const results = [];
+
+    for (let di = 0; di < dayCtx.length; di++) {
+      if (state.cancelled) throw new Error("已取消");
+      const dc = dayCtx[di];
+      const asof = dc.asof;
+      const multi = dayCtx.length > 1;
+      const tag = multi ? `${di + 1}/${dayCtx.length} ${asof}` : asof;
+      const pBase = 2 + (di / dayCtx.length) * 82;
+      const pSpan = 82 / dayCtx.length;
+
+      const analyses = [];
+      const barsKeep = new Map();
+      let done = 0, failed = 0, btHits = 0, btIncOk = 0, btFullOk = 0, btFilledRoots = 0, lastPaint = 0;
+      const btFailed = [];
+      const kstats = newKlineStats();
+      const btCacheOpts = {
+        targetDate, fullLmt, stats: kstats,
+        covers: (bs) => {
+          const cut = upperBoundByDate(bs, asof);
+          return cut >= 205 && cut < bs.length;
+        },
+        needFull: (bs) => upperBoundByDate(bs, asof) < 205,
       };
-    });
 
-    const fwdByCode = new Map();
-    for (const r of scored) {
-      const ev = evalForward(barsKeep.get(r.a.code) || [], asof, null);
-      if (ev && ev[hv] != null) fwdByCode.set(r.a.code, ev[hv]);
-    }
-    const icXs = [], icYs = [];
-    for (const r of scored) {
-      const y = fwdByCode.get(r.a.code);
-      if (y == null) continue;
-      icXs.push(computeV2Score(r, regime));
-      icYs.push(y);
-    }
-    const ic = spearman(icXs, icYs);
-    const vals = rows.map((x) => x[hv]).filter((v) => v != null);
-    const realizedVals = rows.map(realizedMTM).filter((v) => v != null);
-    const excesses = rows.map((x) => x.excess).filter((v) => v != null);
-    const dds = rows.map((x) => x.maxDD).filter((v) => v != null);
-    const stats = {
-      n: rows.length,
-      avg: vals.length ? mean(vals) : null,
-      avgRealized: realizedVals.length ? mean(realizedVals) : null,
-      win: vals.length ? vals.filter((v) => v > 0).length / vals.length : null,
-      winRealized: realizedVals.length ? realizedVals.filter((v) => v > 0).length / realizedVals.length : null,
-      excess: excesses.length ? mean(excesses) : null,
-      maxDD: dds.length ? mean(dds) : null,
-      stopRate: rows.length ? rows.filter((x) => x.stopHit).length / rows.length : null,
-      trailRate: rows.length ? rows.filter((x) => x.trailHit).length / rows.length : null,
-      bench: bench ? bench[hv] : null,
-      ic,
-      icN: icXs.length,
-      horizon: hKey,
-    };
-    state.bt = {
-      type: "v3-backtest", asof, asofBar, dataDate: today, scope: scope, need,
-      // ddVersion=2：最大回撤改为“最高价→之后最低价”的 peak-to-trough 口径
-      ddVersion: 2,
-      regime: regime.code, regimeLabel: regime.label, breadth,
-      // V3.6：把环境判定的完整输入一并归档，0 只入选时无需重跑即可复现判定
-      ctx: {
-        breadth: +breadth.toFixed(4),
-        ret20: +idxRet20.toFixed(4), ret60: +idxRet60.toFixed(4),
-        vol20: +vol20.toFixed(4),
-        above20: idxLast > idxMa20, above60: idxLast > idxMa60,
-        idxClose: +idxLast.toFixed(2), ma20: +idxMa20.toFixed(2), ma60: +idxMa60.toFixed(2),
-        // 基准身份：不记下来就无法事后判断“底部反攻/风险规避”到底是哪条指数给的结论
-        idxName: indexActive.name, idxCode: indexActive.code,
-      },
-      analyzed: analyses.length, scored: scored.length, failed,
-      klineCache: snapshotKlineStats(kstats),
-      rows, watch: watch.map((r) => {
+      const btAnalyze = (m, bars) => {
+        // 回测聚焦成长/创新方向，传统行业不参与规则调校
+        if (isLegacyIndustry(m.industry)) return;
+        const cut = upperBoundByDate(bars, asof);
+        if (cut < 200) return;
+        const up = bars.slice(0, cut);
+        const lastBar = up[cut - 1];
+        const price = lastBar.c;
+        const prev = cut > 1 ? up[cut - 2].c : price;
+        const shares = m.price > 0 && m.mcap > 0 ? m.mcap / m.price : 0;
+        if (!(price > 0) || !(shares > 0)) return;
+        const mcap = shares * price;
+        const amount = lastBar.v * 100 * price;
+        const turnover = (lastBar.v * 100 / shares) * 100;
+        if (price < CFG.MIN_PRICE || price > CFG.MAX_PRICE) return;
+        if (mcap < CFG.MIN_MCAP || mcap > CFG.MAX_MCAP) return;
+        if (amount < CFG.MIN_AMOUNT) return;
+        if (turnover < CFG.MIN_TURNOVER || turnover > CFG.MAX_TURNOVER) return;
+        const scale = m.price > 0 ? price / m.price : 1;
+        const a = analyzeStock({
+          code: m.code, name: m.name, industry: m.industry, changePct: price / prev - 1,
+          pe: m.pe > 0 ? m.pe * scale : -1, pb: m.pb > 0 ? m.pb * scale : 0,
+          marketCap: mcap, amount, turnover,
+          revGrowth: m.revGrowth, profitGrowth: m.profitGrowth, roe: m.roe,
+          grossMargin: m.grossMargin, debtRatio: m.debtRatio,
+        }, up, dc.ret20, dc.ret60);
+        if (!a) return;
+        analyses.push(a);
+        if (isTargetPhase(a)) barsKeep.set(a.code, bars);
+      };
+
+      const CHUNK = 400;
+      for (let ci = 0; ci < cands.length; ci += CHUNK) {
+        if (state.cancelled) break;
+        const part = cands.slice(ci, ci + CHUNK);
+        const cmap = await cache.getMany(part.map((m) => m.code));
+        const puts = [];
+        await mapLimit(part, 12, async (m) => {
+          const loaded = await loadKlineVerified(m.code, cmap.get(m.code), {
+            ...btCacheOpts, timeout: 15000,
+          });
+          if (!loaded.bars) { failed++; btFailed.push(m); return; }
+          if (loaded.from === "cache") btHits++;
+          else if (loaded.from === "incremental") { btIncOk++; btFilledRoots += loaded.filled || 0; }
+          else btFullOk++;
+          if (loaded.changed) puts.push(loaded.rec);
+          btAnalyze(m, loaded.bars);
+        }, () => {
+          done++;
+          const now = Date.now();
+          if (now - lastPaint > 120) {
+            lastPaint = now;
+            setBt(pBase + (done / cands.length) * pSpan * 0.86,
+              `${multi ? tag + " " : ""}计算 ${done}/${cands.length}（命中 ${btHits}，增量 ${btIncOk}，全量重建 ${btFullOk}，补缺 ${btFilledRoots} 根，失败 ${failed}）`);
+          }
+        });
+        if (puts.length) await cache.putMany(puts);
+      }
+      // 失败队列二次补拉（腾讯优先、2 并发），避免网络抖动造成大面积缺失
+      if (!state.cancelled && btFailed.length) {
+        const rl = btFailed.slice(0, 800);
+        const retryMap = await cache.getMany(rl.map((m) => m.code));
+        const puts = [];
+        let rf = 0;
+        await mapLimit(rl, 2, async (m) => {
+          const loaded = await loadKlineVerified(m.code, retryMap.get(m.code), {
+            ...btCacheOpts, timeout: 20000, forceFull: true, forceTencent: true,
+          });
+          if (loaded.bars) {
+            if (loaded.changed) puts.push(loaded.rec);
+            btAnalyze(m, loaded.bars);
+            failed = Math.max(0, failed - 1);
+          }
+          rf++;
+          if (rf % 20 === 0) setBt(pBase + pSpan * (0.86 + 0.04 * (rf / rl.length)), `${multi ? tag + " " : ""}补拉 ${rf}/${rl.length}`);
+        });
+        if (puts.length) await cache.putMany(puts);
+      }
+      if (state.cancelled) throw new Error("已取消");
+
+      setBt(pBase + pSpan * 0.92, `${multi ? tag + " " : ""}判定环境并选股（已分析 ${analyses.length} 只）…`);
+      let above = 0;
+      for (const a of analyses) if (a.price > a.ma20) above++;
+      const breadth = analyses.length ? above / analyses.length : 0;
+      const regime = assessRegime({
+        breadth, ret20: dc.ret20, ret60: dc.ret60, vol20: dc.vol20,
+        above20: dc.idxClose > dc.ma20, above60: dc.idxClose > dc.ma60,
+      });
+      const rank = { S: 0, A: 1, B: 2, C: 3 };
+      const scored = analyses
+        .filter(isTargetPhase)
+        .map(scoreStock)
+        .sort((x, y) => (rank[x.gradeCode] - rank[y.gradeCode]) || (y.certainty - x.certainty) || (y.total - x.total));
+      const picked = selectV3(scored, regime);
+      const pickedCodes = new Set(picked.map((r) => r.a.code));
+      const watch = watchlistV3(scored, regime, 8).filter((r) => !pickedCodes.has(r.a.code)).slice(0, 5);
+
+      const bench = evalForward(idxAll, asof, null);
+      const rows = picked.map((r) => {
         const ev = evalForward(barsKeep.get(r.a.code) || [], asof, r) || {};
+        const excess = ev[hv] != null && bench && bench[hv] != null ? ev[hv] - bench[hv] : null;
         return {
-          code: r.a.code, name: r.a.name, score: +r.total.toFixed(1), phase: r.a.phase,
-          // V3.6：观察名单附过滤诊断，定位“高评分却未入选”的卡点
-          distMa20: +(r.a.distMa20 || 0).toFixed(3), ret20: +(r.a.ret20 || 0).toFixed(3),
-          rsi: +(r.a.rsi || 0).toFixed(1), roe: r.a.roe, profitGrowth: r.a.profitGrowth,
-          // V3.15：记录赔率与执行收益，才能公平评估“漏选”的真实成本
-          rr: +r.riskReward.toFixed(2),
-          r1: ev.r1, r2: ev.r2, r3: ev.r3, realized: ev.realized, maxDD: ev.maxDD,
+          code: r.a.code, name: r.a.name, phase: r.a.phase, grade: r.grade, gradeCode: r.gradeCode,
+          score: +r.total.toFixed(1), entry: ev.entry != null ? +ev.entry.toFixed(2) : null,
+          r1: ev.r1, r2: ev.r2, r3: ev.r3, realized: ev.realized, excess, maxDD: ev.maxDD,
           stopHit: !!ev.stopHit, trailHit: !!ev.trailHit,
-          reject: filterReason(r, regime),
+          stop: +r.invalidation.toFixed(2), trailPct: r.trailPct, trailActivate: r.trailActivate,
+          peakRet: ev.peakRet, exitReason: ev.exitReason || null,
+          expectedTop: +r.targetPrice.toFixed(2),
         };
-      }),
-      stats, elapsed: (Date.now() - started) / 1000,
-    };
+      });
 
-    renderBacktest(state.bt);
-    saveBtHistory(state.bt);
-    setBt(100, `完成：${asof} 选股 ${rows.length} 只，${hKey} 平均 ${fmt(stats.avg)}（基准 ${fmt(stats.bench)}），IC ${ic == null ? "—" : ic.toFixed(2)}`);
+      const fwdByCode = new Map();
+      for (const r of scored) {
+        const ev = evalForward(barsKeep.get(r.a.code) || [], asof, null);
+        if (ev && ev[hv] != null) fwdByCode.set(r.a.code, ev[hv]);
+      }
+      const icXs = [], icYs = [];
+      for (const r of scored) {
+        const y = fwdByCode.get(r.a.code);
+        if (y == null) continue;
+        icXs.push(computeV2Score(r, regime));
+        icYs.push(y);
+      }
+      const ic = spearman(icXs, icYs);
+      const vals = rows.map((x) => x[hv]).filter((v) => v != null);
+      const realizedVals = rows.map(realizedMTM).filter((v) => v != null);
+      const excesses = rows.map((x) => x.excess).filter((v) => v != null);
+      const dds = rows.map((x) => x.maxDD).filter((v) => v != null);
+      const stats = {
+        n: rows.length,
+        avg: vals.length ? mean(vals) : null,
+        avgRealized: realizedVals.length ? mean(realizedVals) : null,
+        win: vals.length ? vals.filter((v) => v > 0).length / vals.length : null,
+        winRealized: realizedVals.length ? realizedVals.filter((v) => v > 0).length / realizedVals.length : null,
+        excess: excesses.length ? mean(excesses) : null,
+        maxDD: dds.length ? mean(dds) : null,
+        stopRate: rows.length ? rows.filter((x) => x.stopHit).length / rows.length : null,
+        trailRate: rows.length ? rows.filter((x) => x.trailHit).length / rows.length : null,
+        bench: bench ? bench[hv] : null,
+        ic,
+        icN: icXs.length,
+        horizon: hKey,
+      };
+      const bt = {
+        type: "v3-backtest", asof, asofBar: dc.asofBar, dataDate: today, scope: scope, need,
+        // ddVersion=2：最大回撤改为“最高价→之后最低价”的 peak-to-trough 口径
+        ddVersion: 2,
+        regime: regime.code, regimeLabel: regime.label, breadth,
+        ctx: {
+          breadth: +breadth.toFixed(4),
+          ret20: +dc.ret20.toFixed(4), ret60: +dc.ret60.toFixed(4),
+          vol20: +dc.vol20.toFixed(4),
+          above20: dc.idxClose > dc.ma20, above60: dc.idxClose > dc.ma60,
+          idxClose: +dc.idxClose.toFixed(2), ma20: +dc.ma20.toFixed(2), ma60: +dc.ma60.toFixed(2),
+          idxName: indexActive.name, idxCode: indexActive.code,
+        },
+        analyzed: analyses.length, scored: scored.length, failed,
+        klineCache: snapshotKlineStats(kstats),
+        rows, watch: watch.map((r) => {
+          const ev = evalForward(barsKeep.get(r.a.code) || [], asof, r) || {};
+          return {
+            code: r.a.code, name: r.a.name, score: +r.total.toFixed(1), phase: r.a.phase,
+            distMa20: +(r.a.distMa20 || 0).toFixed(3), ret20: +(r.a.ret20 || 0).toFixed(3),
+            rsi: +(r.a.rsi || 0).toFixed(1), roe: r.a.roe, profitGrowth: r.a.profitGrowth,
+            rr: +r.riskReward.toFixed(2),
+            r1: ev.r1, r2: ev.r2, r3: ev.r3, realized: ev.realized, maxDD: ev.maxDD,
+            stopHit: !!ev.stopHit, trailHit: !!ev.trailHit,
+            reject: filterReason(r, regime),
+          };
+        }),
+        stats, elapsed: (Date.now() - started) / 1000,
+      };
+      results.push(bt);
+      saveBtHistory(bt);
+      if (multi) setBt(pBase + pSpan, `${tag} 完成：选股 ${rows.length} 只，继续下一个交易日 …`);
+    }
+
+    if (!results.length) throw new Error("已取消");
+    if (results.length === 1) {
+      const b = results[0];
+      state.bt = b;
+      renderBacktest(b);
+      setBt(100, `完成：${b.asof} 选股 ${b.stats.n} 只，${hKey} 平均 ${fmt(b.stats.avg)}（基准 ${fmt(b.stats.bench)}），IC ${b.stats.ic == null ? "—" : b.stats.ic.toFixed(2)}`);
+    } else {
+      state.bt = null;
+      renderBacktestRange(results, hKey);
+      setBt(100, `完成：${results[0].asof} ~ ${results[results.length - 1].asof} 共 ${results.length} 个交易日，已逐日存入复盘历史`);
+    }
   } catch (e) {
     setBt(0, e.message === "已取消" ? "已取消本次复盘" : "复盘失败：" + e.message);
   } finally {
     state.running = false;
     $("btRun").disabled = false; $("run").disabled = false; $("stop").disabled = true;
   }
+}
+
+// 区间复盘汇总：逐日结果按“日期等权”汇总，单日明细可双击复盘历史回放
+function renderBacktestRange(list, hKey) {
+  const card = (v, label, c) => `<div class="kpi"><b class="${c || ""}">${v}</b><span>${label}</span></div>`;
+  const statVals = (k) => list.map((b) => (b.stats || {})[k]).filter((v) => v != null);
+  const eq = (arr) => (arr.length ? mean(arr) : null);
+  const eqReal = eq(statVals("avgRealized"));
+  const eqRaw = eq(statVals("avg"));
+  const eqBench = eq(statVals("bench"));
+  const eqExcess = eq(statVals("excess"));
+  const eqIC = eq(statVals("ic"));
+  const totalN = list.reduce((s, b) => s + ((b.stats && b.stats.n) || 0), 0);
+  $("btSummary").innerHTML = `<div class="kpis" style="margin-bottom:12px">
+    ${card(list.length + " 个", "复盘交易日")}
+    ${card(totalN + " 只", "入选合计")}
+    ${card(eqReal == null ? "—" : fmt(eqReal), "日期等权执行收益", cls(eqReal))}
+    ${card(eqRaw == null ? "—" : fmt(eqRaw), `日期等权 ${hKey} 到期`, cls(eqRaw))}
+    ${card(eqBench == null ? "—" : fmt(eqBench), "日期等权基准", cls(eqBench))}
+    ${card(eqExcess == null ? "—" : fmt(eqExcess), "日期等权超额", cls(eqExcess))}
+    ${card(eqIC == null ? "—" : eqIC.toFixed(2), "平均 IC")}
+  </div><div class="bt-note">区间复盘按<b>每个交易日独立选股、独立计算后续收益</b>；「日期等权」是先算每日均值再对交易日取平均，避免入选多的日子权重过大。双击下方「复盘历史」任一行可回放当日明细。</div>`;
+  const rows = list.map((b) => {
+    const s = b.stats || {};
+    return `<tr>
+      <td class="l code">${b.asofBar || b.asof}</td>
+      <td class="l muted">${b.regimeLabel || "—"}</td>
+      <td>${s.n == null ? "—" : s.n}</td>
+      <td class="${cls(s.avg)}">${fmt(s.avg)}</td>
+      <td class="${cls(s.avgRealized)}">${fmt(s.avgRealized)}</td>
+      <td class="${cls(s.bench)}">${fmt(s.bench)}</td>
+      <td class="${cls(s.excess)}">${fmt(s.excess)}</td>
+      <td>${s.winRealized == null ? "—" : (s.winRealized * 100).toFixed(0) + "%"}</td>
+      <td>${s.ic == null ? "—" : s.ic.toFixed(2)}</td>
+    </tr>`;
+  }).join("");
+  $("btBody").innerHTML = `<table><thead><tr>
+    <th class="l">截止日</th><th class="l">环境</th><th>入选</th><th>${hKey} 到期</th><th>执行收益</th>
+    <th>基准</th><th>超额</th><th>执行胜率</th><th>IC</th>
+  </tr></thead><tbody>${rows}</tbody></table>`;
+  $("btPill").textContent = `${list[0].asof} ~ ${list[list.length - 1].asof} · ${list.length} 个交易日 · 逐日复盘`;
+  $("btActions").style.display = "none";
 }
 
 function renderBacktest(b) {
@@ -3173,7 +3265,7 @@ function renderBacktest(b) {
   }
 
   if (!b.rows.length) {
-    $("btBody").innerHTML = `<div class="bt-empty">该日 ${b.regimeLabel} 环境下 V3.20 未选出标的（空仓即结论）。
+    $("btBody").innerHTML = `<div class="bt-empty">该日 ${b.regimeLabel} 环境下 V3.21 未选出标的（空仓即结论）。
       基准同期 ${s.horizon || ""} 收益 ${fmt(s.bench)}，规则的作用是规避而非获利。</div>`;
     $("btPill").textContent = `${b.asof} · ${b.regimeLabel} · 空仓 · 用时 ${(b.elapsed || 0).toFixed(1)}s`;
     $("btActions").style.display = "flex";
@@ -3443,6 +3535,7 @@ function replayHistory(idx) {
   };
   state.bt = Array.isArray(h.rows) ? b : null;
   $("btDate").value = h.asof;
+  $("btDateEnd").value = h.asof;
   if (h.horizon) $("btHorizon").value = h.horizon;
   renderBacktest(b);
   $("btPill").textContent += " · 历史回放";
@@ -3567,7 +3660,7 @@ async function exportBtJson() {
   if (!state.bt) { setBt(0, "请先运行复盘，再导出复盘 JSON"); toast("请先运行复盘，再导出复盘 JSON", true); return; }
   toast("正在导出复盘 JSON…");
   try {
-    const r = await download(`复盘_V3.20_${state.bt.asof}.json`, JSON.stringify(state.bt, null, 2), "application/json");
+    const r = await download(`复盘_V3.21_${state.bt.asof}.json`, JSON.stringify(state.bt, null, 2), "application/json");
     if (r.status === "saved") { setBt(0, `已导出到：${r.path}`); toast(`已导出到：\n${r.path}`); }
     else if (r.status === "cancelled") toast("已取消导出");
     else { setBt(0, "已触发浏览器下载"); toast("已触发浏览器下载"); }
@@ -3792,15 +3885,17 @@ $("scanHistoryBody").addEventListener("dblclick", (e) => {
   const now = Date.now();
   const maxDate = new Date(now - 35 * 864e5).toISOString().slice(0, 10);
   $("btDate").max = maxDate;
+  $("btDateEnd").max = maxDate;
   if (!$("btDate").value) {
     // 默认取当前日期；若晚于最大复盘日（需留有向前验证的行情），则回落到最大可用日
     const today = new Date(now).toISOString().slice(0, 10);
     $("btDate").value = today <= maxDate ? today : maxDate;
   }
+  if (!$("btDateEnd").value) $("btDateEnd").value = $("btDate").value;
   renderHistory();
   renderScanHistory();
   dataReady().then(() => { renderHistory(); backfillHistory(); });
-  setBt(0, "选择历史日期后点击「开始复盘」，将按 V3.20 规则选股并用之后真实行情验证");
+  setBt(0, "选择复盘区间后点击「开始复盘」，区间内每个交易日都会独立复盘一次");
 })();
 </script>
 
