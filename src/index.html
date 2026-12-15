@@ -7040,7 +7040,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor
   const POLL_IDLE = 1800;
   const IDLE_BACKOFF_AFTER = 3;
   const SILENCE_HINT_MS = 15000;   // 聆听这么久仍无字 → 提示设备/音量问题
-  const BUILD_TAG = 'r82';         // 界面显示的构建号，用于确认打包是否用到了最新代码
+  const BUILD_TAG = 'r83';         // 界面显示的构建号，用于确认打包是否用到了最新代码
 
   /* FNV-1a 32 位：用 C# 源码内容决定编译缓存的 DLL 文件名。
      源码不变（仅改界面/其他模块）时始终复用已编译 DLL，避免每次换版本都重新 csc 编译。 */
@@ -7084,6 +7084,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor
     _whisperModel: '',
     _whisperBusy: false,
     _importBusy: false,         // 正在转写导入的音频文件（防止重复点击）
+    _finalizing: false,         // 正处在 stop() 的收尾分段转写阶段（此时可被「开始转写」直接作废接管）
+    _restartPending: false,     // 收尾阶段收到「开始转写」请求，待安全时自动重启
     _summaryBusy: false,        // 正在生成摘要（防止重复点击）
     _whisperChecked: false,
     _whisperOnly: true,
@@ -9942,7 +9944,23 @@ ${vcs}
     },
 
     async start() {
-      if (this.listening || this._stopping) return;
+      if (this.listening) return;
+      // 上一轮还在收尾（停止录音后的分段转写）时，单击「开始转写」要立即接管：
+      // token 一变，旧的分段/精转写循环会在检查点退出，结果丢弃、不再刷新状态。
+      if (this._stopping) {
+        if (this._finalizing) {
+          // 只剩最后的分段转写：直接作废并立即开新流程（下方统一递增 token）
+          this._stopping = false;
+          this._finalizing = false;
+          this.setStatus('已停止上一轮转写，正在开始新的转写…', '');
+        } else {
+          // 还在停采/回收 worker：先作废旧循环，等收尾完成后再自动开始，避免误杀新 worker
+          this._runToken = (this._runToken || 0) + 1;
+          this._restartPending = true;
+          this.setStatus('正在停止上一轮转写，随后立即开始新的转写…', '');
+          return;
+        }
+      }
       // 重新开始前立刻作废旧的分段/精转写循环：_runToken 一变，_finalizeChunks、
       // _liveRunChunk、_refineWithWhisper 等在各自检查点即退出，当前段结果丢弃、
       // 不再刷新“正在转写第 X/Y 段”，避免与新流程互相覆盖状态。
@@ -9991,9 +10009,16 @@ ${vcs}
         }
         this._workerPromise = null;
         this._engineActive = null;
-        await this._finalizeStt();
+        this._finalizing = true;
+        try { await this._finalizeStt(); }
+        finally { this._finalizing = false; }
       } finally {
         this._stopping = false;
+        // 收尾期间用户点过「开始转写」：收尾一结束立刻按新流程重启
+        if (this._restartPending) {
+          this._restartPending = false;
+          setTimeout(() => { try { this.start(); } catch (e) {} }, 0);
+        }
       }
     },
 
