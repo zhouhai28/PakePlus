@@ -3507,6 +3507,7 @@ function processMinuteTTrades() {
     const fadeTargetPct = r1(Math.max(0.8, cfg.minSpread * 0.5));
     if (!mildDrop && !mildRise
       && i >= 10 // 与反T一致：开盘10根内不做冲高回落——华丰科技09:35、杰华特09:36 均在此窗口误卖后止损（-2.6%/-2.5%）
+      && mm >= 1030 // 10:30 前不做冲高回落：复盘池633只×3日回放，09:31-10:30 共139笔 -56.58%（胜率36%，三天全负），10:30 后 50笔 +19.73%；早盘"冲高"多为脉冲，回落不成立（2026-12-17 蓝思09:50、沪电09:59 均属此列）
       && !nearLimitUp && !verticalSurge // 涨停/垂直拉升中的"冲高"不是顶，回落卖出=卖在涨停前
       && !(trend.trend === 'UP' && trend.strength >= 2) // 强趋势上升中的回落多为正常洗盘，不卖
       && !(trend.trend === 'DOWN' && trend.strength >= 2) // 暴跌次日/强下跌趋势中的反弹回落不卖（与反T禁令一致：反弹随时二次拉升）
@@ -3523,7 +3524,7 @@ function processMinuteTTrades() {
       && i - lastReverseSellIdx >= coolDownGap
       && !cybPauseAnti) { // 创业板情绪过热时，冲高回落分支同样暂停反T
       const fadeTarget = fadeTargetPct;
-      const fadeStop = r1(Math.min(cfg.stopLoss, fadeTarget * 1.3)); // 盈亏比不倒挂：止损 ≤ 目标×1.3
+      const fadeStop = r1(Math.min(cfg.stopLoss, Math.max(0.5, fadeTarget * 0.9))); // 盈亏比不倒挂：止损 ≤ 目标×0.9（原×1.3，2026-12-17 蓝思 09:50 卖出后垂直拉升，止损在 24.41 追高买回 -2.31%，为目标 0.82% 的 2.8 倍）
       _tTradeOpen = { side:'short', idx:i, openIdx:i, time:b.time, price:b.price, targetPct:fadeTarget, stopPct:fadeStop, peak:0 };
       mkSig({
         type:'sell', reverse:true, idx:i, time:b.time, price:b.price, targetPct:fadeTarget, stopPct:fadeStop,
