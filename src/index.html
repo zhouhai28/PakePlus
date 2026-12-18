@@ -293,6 +293,20 @@ console.log('[影子模式] 调试入口已就绪：__sectorShadowDump() / __sec
 </div>
 </div>
 
+<div class="modal-overlay" id="csvExportModal">
+<div class="modal-box" style="width:640px;max-width:92vw;">
+<div class="modal-header"><h3>手动保存 CSV</h3><button class="modal-close" id="csvExportClose">×</button></div>
+<div class="modal-body">
+<div style="font-size:.76rem;color:#8a8f99;margin-bottom:8px;line-height:1.6;">打包环境无法自动写文件。请点「复制全部内容」，再用记事本粘贴并另存为 <b id="csvExportName" style="color:#e6edf3;"></b>（编码 UTF-8）。<span style="color:#ef9a9a;">影子记录未清空，保存成功后可重试导出。</span></div>
+<textarea id="csvExportText" readonly="" style="width:100%;height:44vh;background:#0f151d;border:1px solid #2a3340;border-radius:6px;color:#e6edf3;font-family:Consolas,monospace;font-size:.72rem;padding:8px;box-sizing:border-box;white-space:pre;"></textarea>
+<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+<button id="csvExportCopyBtn" style="background:#b8860b;">复制全部内容</button>
+<button id="csvExportOkBtn" style="background:#2a3340;">关闭</button>
+</div>
+</div>
+</div>
+</div>
+
 <div class="modal-overlay" id="strategyModal">
 <div class="modal-box">
 <div class="modal-header"><h3>策略管理（长/中/短三档）</h3><button class="modal-close" id="strategyModalClose">×</button></div>
@@ -1256,6 +1270,28 @@ function shadowCsvText(rows) {
   rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
+// 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
+function openCsvExportFallback(fname, text) {
+  const m = document.getElementById('csvExportModal'); if (!m) return;
+  document.getElementById('csvExportName').textContent = fname;
+  document.getElementById('csvExportText').value = text;
+  m.classList.add('show');
+}
+function closeCsvExportFallback() { const m = document.getElementById('csvExportModal'); if (m) m.classList.remove('show'); }
+document.getElementById('csvExportClose').addEventListener('click', closeCsvExportFallback);
+document.getElementById('csvExportOkBtn').addEventListener('click', closeCsvExportFallback);
+document.getElementById('csvExportModal').addEventListener('click', (e) => { if (e.target && e.target.id === 'csvExportModal') closeCsvExportFallback(); });
+document.getElementById('csvExportCopyBtn').addEventListener('click', async () => {
+  const ta = document.getElementById('csvExportText');
+  try {
+    await navigator.clipboard.writeText(ta.value);
+  } catch (e) {
+    ta.focus(); ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+  }
+  const btn = document.getElementById('csvExportCopyBtn');
+  btn.textContent = '已复制，可去记事本粘贴'; setTimeout(() => { btn.textContent = '复制全部内容'; }, 2500);
+});
 document.getElementById('shadowExportBtn').addEventListener('click', async () => {
   const btn = document.getElementById('shadowExportBtn');
   if (btn.disabled) return;
@@ -1265,8 +1301,17 @@ document.getElementById('shadowExportBtn').addEventListener('click', async () =>
     if (!rows.length) { statusEl.innerHTML = '<span class="badge">影子记录为空，无需导出</span>'; return; }
     const now = new Date(), p2 = n => String(n).padStart(2, '0');
     const fname = '影子记录_' + getTodayLocalStr() + '_' + p2(now.getHours()) + p2(now.getMinutes()) + '.csv';
-    const where = await writeDataFile(fname, shadowCsvText(rows), true);
-    if (!where) { statusEl.innerHTML = '<span class="badge orange">导出失败，影子记录已保留</span>'; return; }
+    const csvText = shadowCsvText(rows);
+    // 8 秒超时兜底：打包环境若写文件挂起，按钮不会一直转圈无响应
+    const where = await Promise.race([
+      writeDataFile(fname, csvText, true),
+      new Promise(res => setTimeout(() => res(''), 8000))
+    ]);
+    if (!where) {
+      openCsvExportFallback(fname, csvText);
+      statusEl.innerHTML = '<span class="badge orange">无法自动写文件，请在弹窗中复制后手动保存；影子记录未清空</span>';
+      return;
+    }
     window.__sectorShadowClear();
     _shadowBatchTs = 0; _shadowCount = 0;
     statusEl.innerHTML = '<span class="badge green">已导出 ' + rows.length + ' 条 → ' + fname + '（' + (where === 'dir' ? '数据目录' : '下载') + '），影子记录已清空</span>';
@@ -1860,6 +1905,9 @@ async function writeDataFile(name, text, allowDownload) {
     try { const fh = await dataDirHandle.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(text); await w.close(); return 'dir'; } catch (e) {}
   }
   if (!allowDownload) return '';
+  // PakePlus/Tauri 打包环境没有下载管理器，<a download> + blob 会静默无响应（却返回成功）——必须显式失败，让上层走手动保存
+  const _packaged = (typeof _detectPakeInvoke === 'function') && !!_detectPakeInvoke();
+  if (_packaged) return '';
   try {
     const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
