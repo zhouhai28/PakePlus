@@ -684,6 +684,9 @@ let _tTradeProcessedIdx = 0;     // 已处理到的分时下标（增量）
 let _bgScanning = false;         // 后台监测扫描中：抑制播报与影子落盘
 let _tTradeOpen = null;          // 当前持仓 { side:'long'|'short', idx, time, price, targetPct, stopPct, peak }
 let _tTradeState = { symbol:'', date:'' };
+// 反T拦截诊断：{ code: { ts, v } }，记录最近一次实盘评估被哪道闸门挡住，供影子CSV「实盘拦截」列导出
+// 只读诊断，不参与任何交易判定；>5 分钟的旧值不再导出，避免把早盘状态误贴到午后
+const _antiGateDiag = Object.create(null);
 let _tTradeRsiState = { arr:[], init:false, prev:0, ag:0, al:0, gSum:0, lSum:0 }; // 分时分钟级RSI(Wilder)
 let _boardQuoteCache = { key:'', name:'', changePct:0, ts:0 };
 let _marketQuoteCache = { chg:0, ts:0, name:'' };        // A股温度基准：中证2000 → 国证2000 → 上证指数（name 记录当前实际源）
@@ -1222,13 +1225,16 @@ async function shadowSampleTick(force, bypass) {
     const vpd = (vol != null && dd && dd.v5 > 0) ? +(vol / (dd.v5 * tprog)).toFixed(2) : null;
     // 低吸侧影子判定：板块深跌 + 个股还弱于板块 = 跟跌不接（只记录，不拦截）
     const wouldDip = (bChg != null && bChg <= -2 && rel != null && rel <= -0.5 && ownChg < 0) ? 1 : 0;
+    // 实盘拦截诊断（来自独立T扫描，5分钟内有效）：硬条件满足却没提示时，看这一列就知道卡在哪
+    const _gd = (typeof _antiGateDiag !== 'undefined') ? _antiGateDiag[s.code] : null;
+    const _gateTxt = (_gd && _gd.v && Date.now() - _gd.ts < 5 * 60 * 1000) ? _gd.v : '';
     sectorShadowRecord({
       type: 'snap', src: 'batch', code: s.code, ind: _ind,
       name: s.name || (sq && sq.name), bk: bk || 'NA',
       chg: (bChg == null ? null : +(+bChg).toFixed(2)), mom5: (mom == null ? null : +(+mom).toFixed(2)), bsrc,
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
-      atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k,
+      atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
       amt: (d.f6 != null && isFinite(+d.f6)) ? Math.round(+d.f6 / 1e8 * 100) / 100 : null, // 成交额（亿元）
@@ -1264,10 +1270,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
@@ -3672,6 +3678,8 @@ function processMinuteTTrades() {
       }
     } else {
       // ---- 反T高抛（空仓先卖后买）----
+      // 拦截诊断：记录本根K线被哪道闸门挡住（仅日志，不改变任何判定结果）
+      const _antiBlock = (reason) => { try { _antiGateDiag[currentCode] = { ts: Date.now(), v: reason }; } catch (e) {} };
       // 反T总原则：强趋势UP日禁止过早反T（卖飞）、强趋势DOWN日禁止反T（接飞刀）
       // 震荡日反T门槛加 1.1x 安全垫（避免 ownChg 刚够 minSpread 就卖）
       // 暴跌次日禁止反T高抛（反弹随时二次拉升）；但日内涨幅≥5%时属单日异动而非反弹，放行给后续闸门判断
@@ -3681,7 +3689,7 @@ function processMinuteTTrades() {
       // 个股层三种修补（门槛×2、涨幅上限、单根转跌）均无效，而按板块静态禁用会在沪深300样本误伤-6.6%，
       // 故改为按"板块指数状态"动态开关：指数不强势时照常反T
       if (cybPauseAnti) {
-        f.push('创业板指 +' + cybChg.toFixed(2) + '% · 情绪过热暂停反T'); continue;
+        f.push('创业板指 +' + cybChg.toFixed(2) + '% · 情绪过热暂停反T'); _antiBlock('创业板过热'); continue;
       }
       // 个股涨幅>7%：已进入强势拉升区，反T盈亏比不利（深证成指/沪深300/创业板三套样本回放均无负作用）
       // 科创板放宽到20%涨跌幅，冲高空间是主板的2倍，上限收紧到3%（上证样本：科创反T 155笔-160% → 26笔-36%）
@@ -3689,16 +3697,16 @@ function processMinuteTTrades() {
       const _baseMaxChg = /^(688|689)/.test(currentCode) ? KCB_ANTI_MAX_CHG : ANTI_MAX_CHG;
       const antiMaxChg = Math.min(_baseMaxChg, _indProf.antiMax);
       const antiDropMin = _indProf.antiDrop;
-      if (ownChg > antiMaxChg) { f.push('涨幅' + ownChg.toFixed(1) + '% >' + antiMaxChg + '· 强势区不做反T'); continue; }
+      if (ownChg > antiMaxChg) { f.push('涨幅' + ownChg.toFixed(1) + '% >' + antiMaxChg + '· 强势区不做反T'); _antiBlock('涨幅超上限' + antiMaxChg); continue; }
       if (trend.trend === 'DOWN' && trend.strength >= 2 && ownChg < 5) {
-        f.push('暴跌次日不做反T'); continue;
+        f.push('暴跌次日不做反T'); _antiBlock('暴跌次日'); continue;
       }
-      if (_tTradeState.lastStopSide === 'short' && i - _tTradeState.lastStopIdx < 30) { f.push('反T止损冷却中'); continue; } // 刚被止损30根内不再同向开空
-      if (i < 10) { f.push('开盘10分钟不做反T'); continue; } // 早盘价格发现未完成，抢跑高抛极易卖在拉升初段（蓝思科技09:36案例）
-      if (nearLimitUp) { f.push('临近/封死涨停 · 不做反T'); continue; } // 涨停板上卖出无法回补，且次日多继续强势
-      if (verticalSurge) { f.push('垂直拉升 · 顶部未确认'); continue; } // RSI极端超买+5分钟猛拉+封在当日最高=还在冲板，不是顶
+      if (_tTradeState.lastStopSide === 'short' && i - _tTradeState.lastStopIdx < 30) { f.push('反T止损冷却中'); _antiBlock('止损冷却'); continue; } // 刚被止损30根内不再同向开空
+      if (i < 10) { f.push('开盘10分钟不做反T'); _antiBlock('开盘10分钟'); continue; } // 早盘价格发现未完成，抢跑高抛极易卖在拉升初段（蓝思科技09:36案例）
+      if (nearLimitUp) { f.push('临近/封死涨停 · 不做反T'); _antiBlock('涨停'); continue; } // 涨停板上卖出无法回补，且次日多继续强势
+      if (verticalSurge) { f.push('垂直拉升 · 顶部未确认'); _antiBlock('垂直拉升'); continue; } // RSI极端超买+5分钟猛拉+封在当日最高=还在冲板，不是顶
       // 卖点必须已明显离开当日最高价（≥0.3%）：贴着高点卖出等于赌顶，海能达09:59距高仅0.12%卖在拉升中段
-      if (dayHigh > 0 && (dayHigh - b.price) / dayHigh * 100 < 0.3) { f.push('贴近当日最高 · 顶部未确认'); continue; }
+      if (dayHigh > 0 && (dayHigh - b.price) / dayHigh * 100 < 0.3) { f.push('贴近当日最高 · 顶部未确认'); _antiBlock('贴近当日最高'); continue; }
       let antiThreshold = cfg.minSpread;
       let needTopConfirm = false;
       if (trend.trend === 'UP') {
@@ -3734,16 +3742,16 @@ function processMinuteTTrades() {
         // 趋势日原则：价格仍站在上行均价上方时不做逆势反T，只有跌破均价（结构破坏）才允许
         // 例外：已从当日高点回落≥1%说明上涨已中断（沪电股份+8.66%见顶后回落3.35pct，均价托举全程锁死高抛）
         const highDrawdown = dayHigh > 0 ? (dayHigh - b.price) / dayHigh * 100 : 0;
-        if (b.price >= bars[i].avg && highDrawdown < 1) { f.push('均价托举·趋势日不逆势反T'); continue; }
+        if (b.price >= bars[i].avg && highDrawdown < 1) { f.push('均价托举·趋势日不逆势反T'); _antiBlock('均价托举'); continue; }
       }
       // 反T冷却：距上一次反T卖出≥coolDownGap 根 K 线
-      if (i - lastReverseSellIdx < coolDownGap) continue;
+      if (i - lastReverseSellIdx < coolDownGap) { _antiBlock('反T冷却'); continue; }
       // 反T必须至少有一个"过度"证据：RSI超买 / 显著偏离均价 / 贴近当日高点 / 放量派发
       // 「贴近当日高点」需当日振幅≥一个目标价差才有意义：窄幅波动里任何位置都算贴顶（长春燃气09:52振幅仅1.5%）
       const dayRangePct = prevClose > 0 ? (dayHigh - dayLow) / prevClose * 100 : 0;
       const nearDayHigh = posInDay >= 0.8 && dayRangePct >= cfg.minSpread;
       const overExtended = (rsi != null && rsi >= 65) || devAvg >= 1.5 || nearDayHigh || volRatio >= 2;
-      if (!overExtended) { f.push('涨幅达标但无过度证据·不反T'); continue; }
+      if (!overExtended) { f.push('涨幅达标但无过度证据·不反T'); _antiBlock('无过度证据(RSI/偏离/贴顶/放量)'); continue; }
       // 评分（注意 devAvg 用的是 refAvg——跳空低开时自动是前30分钟均价）
       score = 0;
       if (rsi != null) { if (rsi >= 75) { score += 3; f.push('分钟RSI ' + rsi.toFixed(0) + ' 超买'); } else if (rsi >= 65) { score += 2; f.push('分钟RSI ' + rsi.toFixed(0) + ' 偏热'); } }
@@ -3798,7 +3806,9 @@ function processMinuteTTrades() {
       // 复盘池633只：反T -51.2% → -35.8%，有信号股票 183→169 只，低吸不受影响
       const peakPct = prevClose > 0 && dayHigh > 0 ? (dayHigh - prevClose) / prevClose * 100 : 0;
       const mom5Down = i >= 5 && bars[i - 5].price > 0 && b.price < bars[i - 5].price;
-      if (peakPct >= 4 && mom5Down && i - dayHighIdx <= 45 && ownChg >= antiThreshold && score >= minScore && (!needTopConfirm || topConfirm) && priceAboveAvg && ddFromHighAvg >= antiDropMin) {
+      const _antiOk = peakPct >= 4 && mom5Down && i - dayHighIdx <= 45 && ownChg >= antiThreshold && score >= minScore && (!needTopConfirm || topConfirm) && priceAboveAvg && ddFromHighAvg >= antiDropMin;
+      if (_antiOk) {
+        _antiBlock('');   // 本根已放行（若当日已有持仓/提示则由 mkSig 决定是否出信号）
         _tTradeOpen = { side:'short', idx:i, openIdx:i, time:b.time, price:b.price, targetPct:cfg.minSpread, stopPct:antiStop, peak:0 };
         mkSig({
           type:'sell', reverse:true, idx:i, time:b.time, price:b.price, targetPct:cfg.minSpread, stopPct:antiStop,
@@ -3806,6 +3816,18 @@ function processMinuteTTrades() {
           ownChg:+ownChg.toFixed(2), boardChg:+boardChg.toFixed(2), marketChg:+marketChg.toFixed(2), volRatio:+volRatio.toFixed(2),
           speakText:'反T高抛提示，价格' + b.price.toFixed(2) + '元'
         });
+      } else {
+        // 未放行：列出具体缺哪几项，影子CSV可直接看到"硬条件够了但实盘卡在哪"
+        const _miss = [];
+        if (peakPct < 4) _miss.push('峰值' + peakPct.toFixed(2) + '<4');
+        if (!mom5Down) _miss.push('5分钟未转跌');
+        if (i - dayHighIdx > 45) _miss.push('峰值超45分钟');
+        if (ownChg < antiThreshold) _miss.push('涨幅' + ownChg.toFixed(2) + '<门槛' + antiThreshold);
+        if (score < minScore) _miss.push('评分' + score + '<' + minScore);
+        if (needTopConfirm && !topConfirm) _miss.push('未见顶确认');
+        if (!priceAboveAvg) _miss.push('低于均价');
+        if (ddFromHighAvg < antiDropMin) _miss.push('回落' + ddFromHighAvg.toFixed(2) + '<' + antiDropMin);
+        _antiBlock(_miss.join('|'));
       }
     }
   }
