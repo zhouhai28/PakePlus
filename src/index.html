@@ -7092,7 +7092,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;cursor
   const POLL_IDLE = 1800;
   const IDLE_BACKOFF_AFTER = 3;
   const SILENCE_HINT_MS = 15000;   // 聆听这么久仍无字 → 提示设备/音量问题
-  const BUILD_TAG = 'r87';         // 界面显示的构建号，用于确认打包是否用到了最新代码
+  const BUILD_TAG = 'r88';         // 仅用于控制台排查版本，不再显示在界面上
+  try { console.info('[fc] build ' + BUILD_TAG); } catch (e) {}
 
   /* FNV-1a 32 位：用 C# 源码内容决定编译缓存的 DLL 文件名。
      源码不变（仅改界面/其他模块）时始终复用已编译 DLL，避免每次换版本都重新 csc 编译。 */
@@ -8704,7 +8705,7 @@ ${vcs}
       this.clearErr();
       this._startTs = Date.now();
       this.syncBtn();
-      this.setStatus('正在启动麦克风（构建' + BUILD_TAG + '）…尚未开始录音，请稍候。', '');
+      this.setStatus('正在启动麦克风，请稍候…', '');
       // r62：音源可选（话筒 / 系统声音 / 两者混合），与录像共用同一设置。
       // 采音统一走 getUserMedia（话筒）或显示采集的环回音轨（系统声音），不再使用 waveIn。
       const audioMode = (FC.recorder && FC.recorder.getAudioSource) ? FC.recorder.getAudioSource() : 'mic';
@@ -8717,7 +8718,7 @@ ${vcs}
       }
       const needPicker = (audioMode === 'system' || audioMode === 'mix') && !this._getRecorderStream();
       if (needPicker) {
-        this.setStatus('正在获取系统声音（构建' + BUILD_TAG + '）：请在弹出框中选择「整个屏幕」并勾选「共享系统音频」…', '');
+        this.setStatus('请在弹出框中选择「整个屏幕」，并勾选「共享系统音频」…', '');
       }
       const micOk = await this._acquireMicStream();
       if (rid !== this._runToken || !this.listening) return;
@@ -8738,7 +8739,7 @@ ${vcs}
         return;
       }
       const srcLabel = this._audioModeLabel || '话筒';
-      this.setStatus('可以开始讲话了（构建' + BUILD_TAG + '，音源=' + srcLabel + '）：开头即采音，结果约每 25 秒实时显示；说完点「停止转写」补齐。', 'ok');
+      this.setStatus('可以开始讲话了（音源：' + srcLabel + '），文字会边录边显示；说完点「停止转写」补齐剩余内容。', 'ok');
       u.toast('可以开始讲话了（音源：' + srcLabel + '）', 'success', 2500);
 
       // HTTP 模式只接收浏览器 PCM 并写 capture.wav，绝不调用 waveIn。
@@ -8861,7 +8862,7 @@ ${vcs}
         "$exeMs = 0; try { if ($t0 -and $t1) { $exeMs = [int](($t1 - $t0).TotalMilliseconds) } } catch {}",
         "$ppMs = 0; try { if ($t1) { $ppMs = [int](([DateTime]::UtcNow - $t1).TotalMilliseconds) } } catch {}",
         "$lvl = 'LEVEL|peak=' + $peak + ';rms=' + $rms + ';threads=' + $nth + ';sec=' + $dur + ';sr=' + $sr + ';ch=' + $ch + ';b=' + $bpp + ';exe_ms=' + $exeMs + ';pp_ms=' + $ppMs + ';prof=' + $prof + [char]10",
-        "if ($txt -and $txt.Trim().Length -gt 0) { [IO.File]::WriteAllText($res, $lvl + $txt.Trim(), (New-Object Text.UTF8Encoding($false))) } else { $tail=''; foreach ($lf in @($errf, $out)) { try { if (Test-Path -LiteralPath $lf) { $L=[IO.File]::ReadAllText($lf, [Text.Encoding]::UTF8); if ($L.Length -gt 900) { $L=$L.Substring($L.Length-900) }; if ($L.Trim()) { $tail += '[' + (Split-Path -Leaf $lf) + '] ' + $L } } } catch {} }; $m = 'ERR: Qwen 未产出文字（退出码=' + $ec + '）'; if ($err) { $m += '；' + $err }; if ($tail) { $m += '；日志末尾: ' + $tail }; [IO.File]::WriteAllText($res, $lvl + $m, (New-Object Text.UTF8Encoding($false))) }",
+        "if ($txt -and $txt.Trim().Length -gt 0) { [IO.File]::WriteAllText($res, $lvl + $txt.Trim(), (New-Object Text.UTF8Encoding($false))) } else { $tail=''; foreach ($lf in @($errf, $out)) { try { if (Test-Path -LiteralPath $lf) { $L=[IO.File]::ReadAllText($lf, [Text.Encoding]::UTF8); if ($L.Length -gt 900) { $L=$L.Substring($L.Length-900) }; if ($L.Trim()) { $tail += '[' + (Split-Path -Leaf $lf) + '] ' + $L } } } catch {} }; $m = 'ERR: 未识别到文字（退出码=' + $ec + '）'; if ($err) { $m += '；' + $err }; if ($tail) { $m += '；日志末尾: ' + $tail }; [IO.File]::WriteAllText($res, $lvl + $m, (New-Object Text.UTF8Encoding($false))) }",
         "'DONE'"
       ];
       if (segMode) lines.splice(lines.length - 1, 0, "try { Remove-Item -LiteralPath $wavs -Force -ErrorAction SilentlyContinue } catch {}");
@@ -9058,18 +9059,27 @@ ${vcs}
             const src = this._audioModeLabel || '话筒';
             const sysLike = (src === '系统声音' || src === '话筒+系统声音' || src === '录像音源');
             // 系统声音在没人播放时本来就静音，不能提示“检查麦克风静音”（会误导）
-            const volTxt = lvl >= 12
-              ? ('音量 ' + lvl)
-              : (sysLike ? '当前暂无声音输出' : '音量 0（请检查麦克风是否静音）');
-            this.setStatus('正在录音·' + src + '（构建' + BUILD_TAG + '）：已采 ' + sec + ' 秒·' + volTxt + '，约每 25 秒出一段字…说完点击「停止转写」', (lvl >= 12 || sysLike) ? 'ok' : 'error');
+            this.setStatus('正在录音 · ' + src + '：已录 ' + sec + ' 秒，' +
+              (lvl >= 12 ? '正在实时转写…' : (sysLike ? '当前暂无声音输出…' : '音量偏低，请检查麦克风是否静音')) +
+              '（说完点「停止转写」）', (lvl >= 12 || sysLike) ? 'ok' : 'error');
           }
         } catch (e) {}
       }
       if (total - done < WINDOW) return;
-      const s0 = done, s1 = done + WINDOW;
+      // 边录边转：积压多时把连续几段合到同一次识别调用（模型只加载一次），
+      // 大幅减少总耗时和停止后的等待；积压少时仍单段处理，保证文字及时出现。
+      const avail = Math.floor((total - done) / WINDOW);
+      const n = avail >= 6 ? 4 : (avail >= 2 ? 2 : 1);
       const tok = this._runToken;
       live.busy = true;
-      this._liveRunChunk(s0, s1, tok).then(ok => {
+      const job = n === 1
+        ? this._liveRunChunk(done, done + WINDOW, tok)
+        : (() => {
+            const chunks = [];
+            for (let i = 0; i < n; i++) chunks.push({ s0: done + i * WINDOW, s1: done + (i + 1) * WINDOW });
+            return this._transcribeChunksBatch(chunks, tok);
+          })();
+      job.then(ok => {
         live.busy = false;
         if (!ok) live.enabled = false;           // 收尾时会从 done 重试
       }).catch(() => { live.busy = false; live.enabled = false; });
@@ -9299,7 +9309,7 @@ ${vcs}
         catch (e) { throw new Error('无法解码该音频（格式不受支持或文件已损坏）'); }
         if (!audio || !audio.duration) throw new Error('音频内容为空');
 
-        this.setStatus('正在重采样为 16kHz 单声道…（' + Math.round(audio.duration) + ' 秒）', '');
+        this.setStatus('正在处理音频（约 ' + Math.round(audio.duration) + ' 秒）…', '');
         const i16 = this._downmixTo16k(audio);
         if (!i16.length) throw new Error('音频内容为空');
 
@@ -9319,7 +9329,7 @@ ${vcs}
         if (!this._whisperExe) {
           await this._withTimeout(this._checkWhisper(true), 30000, null);
         }
-        if (!this._whisperExe) throw new Error('未找到 Qwen 离线识别组件（请确认 D:\\hhsp\\qwen 存在）');
+        if (!this._whisperExe) throw new Error('未找到离线语音识别组件，请确认软件安装完整');
 
         const WINDOW = 16000 * 25;
         const total = i16.length;
@@ -9330,7 +9340,7 @@ ${vcs}
           // 多段：整批一次模型加载（比逐段省去 (n-1) 次模型加载）
           const pending = [];
           for (let s0 = 0; s0 < total; s0 += WINDOW) pending.push({ s0, s1: Math.min(s0 + WINDOW, total) });
-          this.setStatus('正在批量转写导入音频：共 ' + n + ' 段（模型仅加载一次，各段复用）…', '');
+          this.setStatus('正在转写导入音频（共 ' + n + ' 段）…', '');
           doneBatch = await this._transcribeChunksBatch(pending, token);
           if (token !== this._runToken) return;
         }
@@ -9431,15 +9441,14 @@ ${vcs}
         if (live.texts.length) {
           this._applyLiveText();
           const complete = live.done >= total - 16000;
-          this.setStatus((complete ? '分段转写完成' : '已保留成功转写的分段，部分分段需重试') +
-            '（' + live.texts.length + ' 段，共约 ' + this._recDurSec + ' 秒，带标点）。', complete ? '' : 'error');
+          this.setStatus(complete ? '转写完成（共约 ' + this._recDurSec + ' 秒）。' : '转写完成，部分内容未能识别。', complete ? '' : 'error');
           this.syncBtn();
           return;
         }
       }
       // 所有分段都未出字时保留整段兜底；Qwen 脚本内部也会自动切到 25 秒以内。
       const need = total >= 16000;
-      this.setStatus(need ? '正在保存录音…' : '正在准备转写…', '');
+      this.setStatus('正在处理录音，请稍候…', '');
       let pick;
       try {
         pick = await this._withTimeout(
@@ -9472,10 +9481,10 @@ ${vcs}
       }
       if (pending.length > 1) {
         // 多段：整批交给同一个推理进程，模型只加载一次（此前每段都重载 ~940MB 模型）
-        this.setStatus('正在批量转写 ' + pending.length + ' 段（模型仅加载一次，各段复用）…', '');
+        this.setStatus('正在转写剩余 ' + pending.length + ' 段录音…', '');
         const ok = await this._transcribeChunksBatch(pending, token);
         if (ok || token !== this._runToken) return;
-        this.setStatus('批量转写未完成，改为逐段转写…', '');
+        this.setStatus('正在继续转写…', '');
       }
       let idx = Math.floor(live.done / WINDOW);
       while (live.done < total - 16000 + 1) {
@@ -9483,7 +9492,7 @@ ${vcs}
         const s0 = live.done;
         const s1 = Math.min(s0 + WINDOW, total);
         idx++;
-        this.setStatus('正在转写第 ' + idx + ' / ' + total_chunks + ' 段（约 ' + Math.round((total - s0) / 16000) + ' 秒音频待转）…', '');
+        this.setStatus('正在转写：第 ' + idx + ' / ' + total_chunks + ' 段（剩余约 ' + Math.round((total - s0) / 16000) + ' 秒）…', '');
         const ok = await this._liveRunChunk(s0, s1, token);
         if (!ok) break;
       }
@@ -9573,7 +9582,7 @@ ${vcs}
       if (!bytes || bytes.length < 32044) return '';   // 不足 1 秒不必兜底
       const self = this, t0 = Date.now();
       return this._writeBlobToTempFile(blob, wavName, (d, t) => {
-        try { self.setStatus('正在保存录音（' + d + '/' + t + '，已 ' + Math.round((Date.now() - t0) / 1000) + ' 秒）…暂勿关闭窗口', ''); } catch (e) {}
+        try { self.setStatus('正在保存录音（' + d + '/' + t + '）…', ''); } catch (e) {}
       });
     },
 
@@ -9662,7 +9671,7 @@ ${vcs}
       if (this._whisperBusy) return;
       if (!this._whisperExe) { await this._checkWhisper(true); }
       if (!this._whisperExe) {
-        this.setStatus('仅 Qwen 模式：未检测到 sherpa-onnx-offline.exe / 模型，请放到 D:\\hhsp\\qwen 后重试。', 'error');
+        this.setStatus('未找到离线语音识别组件，请确认软件安装完整后重试。', 'error');
         return;
       }
       const token = this._runToken;
@@ -9672,7 +9681,7 @@ ${vcs}
       if (this._segRunning) await this._waitSegIdle();
       if (token !== this._runToken) return;
       this._whisperBusy = true;
-      this.setStatus('正在用 Qwen3-ASR 精转写（整段，可能较慢）…', '');
+      this.setStatus('正在转写录音，请稍候…', '');
       try {
         // 若模型缓存预热仍在跑，先等它结束：避免与转写并发读 940MB 模型把慢盘打爆；
         // 预热结束后模型已在内存，本次加载秒级。没在跑则直接转写（本次加载顺便暖缓存）。
@@ -9683,10 +9692,10 @@ ${vcs}
         // 第一次跑完模型已在 OS 缓存，第二次加载秒级且更稳；仅对「空 / 退化」结果重试，正常结果直接用。
         let txt = '', lv = null, attempt = 0;
         for (; attempt < 2; attempt++) {
-          if (attempt > 0) this.setStatus('首次转写结果异常，正在重试（模型已加载，本次较快）…', '');
+          if (attempt > 0) this.setStatus('正在重试转写…', '');
           const rr = await this._withTimeout(this._awaitChunk(this.invokePowerShell(this._whisperRunScript(wav)), token), 900000, null);
           if (token !== this._runToken) return;
-          if (rr === null) { this.setStatus('Qwen 转写超时（录音过长或模型过慢），请缩短录音后重试。', 'error'); return; }
+          if (rr === null) { this.setStatus('转写超时，请缩短录音后重试。', 'error'); return; }
           const raw = await this._readWhisperResult();
           if (token !== this._runToken) return;
           const parsed = this._parseWhisperRaw(raw);
@@ -9740,22 +9749,22 @@ ${vcs}
           else if (quiet) hint = '录音几乎没有麦克风声音，请检查麦克风是否静音、默认录音设备是否正确后重试。';
           else hint = '可能是录音太短或语音不清晰，请靠近麦克风连续说一句后重试。';
           const brief = head.length > 120 ? head.slice(0, 120) + '…' : head;
-          this.setStatus('Qwen 未转出文字' + lvlText + '：' + brief + '。' + hint, 'error');
+          this.setStatus('未识别到文字' + lvlText + '：' + brief + '。' + hint, 'error');
         } else if (t && !degenerate) {
           this.finalText = t;
           this.interimText = '';
           this.render();
-          this.setStatus('Qwen3-ASR 精转写完成（带标点）' + lvlText + tTxt + '。', '');
+          this.setStatus('转写完成' + lvlText + tTxt + '。', '');
         } else {
           // 空 / 退化（如只吐 "language"）：把核对路径直接给用户，避免再显示“精转写完成”误导
           let hint;
           if (quiet) hint = '录音几乎没有麦克风声音，请检查麦克风是否静音、默认录音设备是否正确。';
           else if (hdrBad) hint = '喂给 Qwen 的 WAV 头异常（采样率/声道不对），录音数据可能已损坏，请重试。';
           else hint = 'Qwen 未识别出有效语音。请播放 %TEMP% 下 fc-stt-browser-*.wav 确认是本人声音；F12 控制台已打印 Qwen 原始输出，可一并发我们核对。';
-          this.setStatus('Qwen 未转出有效文字' + lvlText + (t ? '（仅识别到“' + t + '”等无效内容）' : '') + '。' + hint, 'error');
+          this.setStatus('未识别到有效文字' + lvlText + (t ? '（仅识别到“' + t + '”）' : '') + '。' + hint, 'error');
         }
       } catch (e) {
-        if (token === this._runToken) this.setStatus('Qwen 精转写失败：' + (e && e.message ? e.message : e), 'error');
+        if (token === this._runToken) this.setStatus('转写失败：' + (e && e.message ? e.message : e), 'error');
       } finally {
         if (token === this._runToken) this._whisperBusy = false;
       }
@@ -9833,15 +9842,6 @@ ${vcs}
       this._pollTimer = setTimeout(() => this._poll(), delay);
     },
 
-    _captureDiagText() {
-      let s = '音源=' + (this._audioModeLabel || '话筒') + '；内存=' + ((this._feedPcmSamples || 0) * 2) + 'B';
-      s += '；写盘桥收=' + (this._nativeBytes || 0) + 'B；已POST=' + (this._sinkSentBytes || 0) + 'B';
-      s += '；音量=' + (this._nativeLvl || 0);
-      if (this._sinkFailed) s += '；写盘桥=' + this._sinkFailed;
-      if (this._voskWav) s += '；capture=' + this._voskWav;
-      return s;
-    },
-
     /* 纯 Qwen 模式：聆听约 6 秒。
        - 浏览器已采到音（sent>0）→ 通道正常，只是还没检测到语音/断句，提示用户说话（非故障）；
        - 浏览器 0 字节 → AudioContext 被挂起或麦克风无输入，明确告警指导用户。 */
@@ -9854,13 +9854,12 @@ ${vcs}
       this._feedNoDataWarned = true;
       const sent = this._feedSentBytes || 0;
       if (sent > 0) {
-        const t = '【构建' + BUILD_TAG + '】麦克风已开启并正在采音（已采 ' + sent + ' 字节），请对着麦克风说话；说完点击「停止转写」，随后整段转写。' + this._captureDiagText();
-        this.setStatus(t, '');
+        this.setStatus('麦克风已开启，请对着麦克风讲话；说完点「停止转写」，剩余内容会自动补齐。', '');
         return;
       }
-      const t = '【构建' + BUILD_TAG + '】未采集到麦克风音频（音频通道被挂起或麦克风无输入）。请先点击页面任意位置后重试，并确认麦克风未静音、默认录音设备正确。' + this._captureDiagText();
+      const t = '未采集到麦克风声音：请确认麦克风已连接、未静音，并允许本程序使用麦克风。';
       this.setStatus(t, 'error');
-      try { u.toast('语音转写：' + t, 'error', 9000); } catch (e) {}
+      try { u.toast('语音转写：' + t, 'error', 7000); } catch (e) {}
     },
 
     /* 聆听超过 SILENCE_HINT_MS 仍无文字 → 提示可能的设备/音量问题（只提示一次） */
@@ -9872,42 +9871,12 @@ ${vcs}
       this._hintShown = true;
       if (this._whisperOnly) {
         if (this._feedNoDataWarned) return;   // 6 秒时已给出“未采到音频”告警，不再用普通提示覆盖
-        let h = '【构建' + BUILD_TAG + '】正在录音：识别结果会按段实时显示，剩余部分在停止「停止转写」后补齐。';
-        h += ' ' + this._captureDiagText();
-        h += ' Qwen=' + (this._whisperExe ? '就绪' : '未安装（请放到 D:\\hhsp\\qwen）');
-        this.setStatus(h, '');
+        this.setStatus('正在录音：文字会边录边显示，剩余内容在停止后自动补齐。', '');
         return;
       }
-      let hint = '【构建' + BUILD_TAG + '】已聆听超过 ' + (SILENCE_HINT_MS / 1000) + ' 秒但未识别到文字。';
-      if (this._voskDir) {
-        hint += ' Vosk目录=' + this._voskDir;
-        if (this._voskFailed) hint += '（Vosk失败：' + this._voskFailed + '）';
-      } else {
-        hint += ' Vosk=未找到（未放置 vosk 目录，仍在用 SAPI）';
-      }
-      if (this._voskHb) hint += ' Vosk采集[' + this._voskHb + ']';
-      if (this._voskModel) hint += ' 模型=' + this._voskModel;
-      if (this._voskWav) hint += ' 录音=' + this._voskWav;
-      if (this._sapiMissing) hint += ' 本机缺少 System.Speech 语音组件（SAPI 不可用）。';
-      if (this._noZh) hint += ' 系统未安装中文语音识别器。';
-      if (this._modernCompile) hint += ' 现代引擎编译=' + this._modernCompile + '。';
-      if (this._modernState) hint += ' 识别器状态=' + this._modernState;
-      if (this._modernRecErr) hint += ' 识别错误=' + this._modernRecErr;
-      if (this._modernGiveup) hint += '（现代引擎连续出错，已降级到 SAPI）';
-      if (this._privacy) hint += ' 隐私政策=' + this._privacy + (this._privacy.indexOf('1') < 0 ? '（未接受！需写注册表）' : '');
-      if (this._audioLevel !== null) hint += ' 麦克风电平=' + this._audioLevel + (this._audioLevel <= 0 ? '（0=收不到声音）' : '');
-      if (this._micConsent) hint += ' 桌面应用麦克风权限=' + this._micConsent + (/deny/i.test(this._micConsent) ? '（被拒绝！）' : '');
-      if (this._defaultRecDevice) hint += ' 默认录音设备=' + this._defaultRecDevice;
-      if (this._modernLangs) hint += ' 现代引擎支持语言=' + this._modernLangs;
-      if (this._modernRecLang) hint += ' 当前识别语言=' + this._modernRecLang;
-      if (this._recognizers) hint += ' 已装桌面识别器=' + this._recognizers;
-      if (this.targetDevice) hint += '（目标设备：' + this.targetDevice + '；切换结果：' + (this._devSwitch || '未执行') + '）';
-      if (this._devAfterSwitch) hint += ' 切换后默认设备=' + this._devAfterSwitch;
-      if (this._devList) hint += ' 系统录音设备=' + this._devList;
-      hint += ' Qwen=' + (this._whisperExe ? '就绪' : '未安装');
-      hint += ' 请检查：①麦克风未静音；②Windows「默认录音设备」与所用麦一致（右键任务栏喇叭 → 声音设置 → 输入）；③设置 → 隐私 → 麦克风 → 允许桌面应用访问麦克风（开启）。';
-      this.setStatus(hint, 'error');
-      u.toast(hint, 'error', 9000);
+      const tip = '暂未识别到文字：请检查麦克风是否静音、音量是否正常，或换用「系统声音」音源后重试。';
+      this.setStatus('已录音 ' + Math.round((Date.now() - this._startTs) / 1000) + ' 秒，' + tip, 'error');
+      u.toast('语音转写：' + tip, 'error', 7000);
     },
 
     async _flushRead() {
@@ -9920,12 +9889,12 @@ ${vcs}
     _onEngine(name) {
       this._engineActive = name;
       const labels = {
-        whisper: 'Qwen3-ASR 录音（离线 · 停止后整段转写）',
-        vosk: 'Vosk 离线神经识别（离线）',
-        modern: 'Windows 现代语音识别（离线）',
-        legacy: 'Windows 本地连续识别（离线 · SAPI）'
+        whisper: '离线转写',
+        vosk: '离线转写',
+        modern: '本地识别',
+        legacy: '本地识别'
       };
-      this.setStatus('正在聆听… · ' + (labels[name] || name), 'ok');
+      this.setStatus('正在聆听… · ' + (labels[name] || ''), 'ok');
     },
 
     _onDiag(msg) {
@@ -9991,7 +9960,7 @@ ${vcs}
         const n = m ? m[1] : '';
         this._rounds = n;
         if (this.listening && !this._hintShown) {
-          this.setStatus('正在聆听… · Windows 本地识别（SAPI）· 第 ' + n + ' 轮 · 请对着麦克风说话', 'ok');
+          this.setStatus('正在聆听…请对着麦克风说话', 'ok');
         }
         return;
       }
@@ -10182,7 +10151,7 @@ ${vcs}
         return;
       }
       try {
-        this.setStatus('正在结束录音并保存剩余音频…', '');
+        this.setStatus('正在结束录音…', '');
         const worker = this._workerPromise;
         // 先停采（上面已停 graph），再把队列里最后的 PCM 送完，确保 capture.wav 覆盖开头到结尾。
         try { await this._sinkFlush(15000); } catch (e) {}
@@ -10394,7 +10363,7 @@ ${vcs}
           // 启动后立即后台预热：编译录音组件 + 检测 Qwen，避免首次点击“开始转写”时
           // 才开始编译（约十余秒），期间录不到话。
           this._warmup();
-          this.setStatus('已就绪：使用 Windows 离线语音识别（不联网）。点击「开始转写」后实时显示。', '');
+          this.setStatus('已就绪，点击「开始转写」即可边录边转（离线，不联网）。', '');
         } else if (SR) {
         } else {
           this.setStatus('当前环境不支持语音识别。', 'error');
