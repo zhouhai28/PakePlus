@@ -687,6 +687,8 @@ let _tTradeState = { symbol:'', date:'' };
 // 反T拦截诊断：{ code: { ts, v } }，记录最近一次实盘评估被哪道闸门挡住，供影子CSV「实盘拦截」列导出
 // 只读诊断，不参与任何交易判定；>5 分钟的旧值不再导出，避免把早盘状态误贴到午后
 const _antiGateDiag = Object.create(null);
+// 低吸侧拦截诊断：与 _antiGateDiag 同构，回答"这笔低吸当时为什么被放行/被拦"
+const _dipGateDiag = Object.create(null);
 let _tTradeRsiState = { arr:[], init:false, prev:0, ag:0, al:0, gSum:0, lSum:0 }; // 分时分钟级RSI(Wilder)
 let _boardQuoteCache = { key:'', name:'', changePct:0, ts:0 };
 let _marketQuoteCache = { chg:0, ts:0, name:'' };        // A股温度基准：中证2000 → 国证2000 → 上证指数（name 记录当前实际源）
@@ -1228,13 +1230,15 @@ async function shadowSampleTick(force, bypass) {
     // 实盘拦截诊断（来自独立T扫描，5分钟内有效）：硬条件满足却没提示时，看这一列就知道卡在哪
     const _gd = (typeof _antiGateDiag !== 'undefined') ? _antiGateDiag[s.code] : null;
     const _gateTxt = (_gd && _gd.v && Date.now() - _gd.ts < 5 * 60 * 1000) ? _gd.v : '';
+    const _dd2 = (typeof _dipGateDiag !== 'undefined') ? _dipGateDiag[s.code] : null;
+    const _dipGateTxt = (_dd2 && _dd2.v && Date.now() - _dd2.ts < 5 * 60 * 1000) ? _dd2.v : '';
     sectorShadowRecord({
       type: 'snap', src: 'batch', code: s.code, ind: _ind,
       name: s.name || (sq && sq.name), bk: bk || 'NA',
       chg: (bChg == null ? null : +(+bChg).toFixed(2)), mom5: (mom == null ? null : +(+mom).toFixed(2)), bsrc,
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
-      atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt,
+      atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
       amt: (d.f6 != null && isFinite(+d.f6)) ? Math.round(+d.f6 / 1e8 * 100) / 100 : null, // 成交额（亿元）
@@ -1270,10 +1274,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
@@ -3594,6 +3598,8 @@ function processMinuteTTrades() {
     let score = 0; const f = [];
     if (mildDrop && !atLimitDown && !(_tTradeState.lastStopSide === 'buy' && i - _tTradeState.lastStopIdx < 30)) { // 多头止损冷却：刚被止损30根内不再低吸接刀；跌停不接
       // ---- 低吸做T ----
+      // 拦截诊断：记录本根K线低吸被哪道闸门挡住（仅日志，不改变任何判定结果）
+      const _dipBlock = (reason) => { try { _dipGateDiag[currentCode] = { ts: Date.now(), v: reason }; } catch (e) {} };
       // 高开低走保护：高开后已跌破昨收、且自开盘价回落≥一个目标价差，同时板块不弱 → 派发形态，不低吸
       // 阳光电源案例：高开+1.78%→09:33就破昨收→09:54 在-2.16%提示买入→全天收-5.03%
       // 但"高开后又冲高≥0.5%再回落"不是纯派发：南亚新材开+2%→冲+4.6%→杀到-5%→收-0.3%（深V），此时低吸是错杀机会
@@ -3602,13 +3608,13 @@ function processMinuteTTrades() {
       // 阴跌不在此列：阳光电源09:54 RSI30+/5分钟-1.4%，属持续派发，仍拦截
       const panicCrash = (rsi != null && rsi <= 20) || speed <= -3;
       if (openPx > prevClose && b.price < prevClose && boardChg > 0 && !panicCrash
-        && (openPx - b.price) / openPx * 100 >= cfg.minSpread) { f.push('高开低走·不低吸'); continue; }
+        && (openPx - b.price) / openPx * 100 >= cfg.minSpread) { f.push('高开低走·不低吸'); _dipBlock('高开低走·派发'); continue; }
       // 个股崩塌保护：日内跌幅≥2.5个目标价差（上限-5%）且板块不弱 → 独立崩塌，均值回归失效
       // 益丰药房案例：-5.10%、-6.35% 两次抄底均被止损，全天收-6.46%
-      if (ownChg <= -Math.min(cfg.minSpread * 2.5, 5) && boardChg > 0) { f.push('个股崩塌·不低吸'); continue; }
+      if (ownChg <= -Math.min(cfg.minSpread * 2.5, 5) && boardChg > 0) { f.push('个股崩塌·不低吸'); _dipBlock('个股崩塌(板块仍强)'); continue; }
       // 瀑布保护：5分钟跌超2%＝下跌最快处，此时接刀等于在最大速度点买入，应等速度衰减
       // 元利科技(-2.43%)、传音控股(-2.52%)均在此位置买入后立即被止损；盈利样本速度均≤1.5%
-      if (speed <= -2) { f.push('5分钟瀑布·等速度衰减'); continue; }
+      if (speed <= -2) { f.push('5分钟瀑布·等速度衰减'); _dipBlock('5分钟瀑布' + speed.toFixed(2)); continue; }
       // RSI>30 只是"走弱"而非"超卖"，不构成均值回归买点（恒瑞31.6/智飞34.8均因此买在下跌中继）
       if (rsi != null) { if (rsi <= 25) { score += 3; f.push('分钟RSI ' + rsi.toFixed(0) + ' 超卖'); } else if (rsi <= 30) { score += 2; f.push('分钟RSI ' + rsi.toFixed(0) + ' 超卖临界'); } }
       if (devAvg <= -cfg.devThr) { score += 2; f.push('偏离均价 ' + devAvg.toFixed(2) + '%'); }
@@ -3618,10 +3624,10 @@ function processMinuteTTrades() {
       // 缩量下跌不接刀：缩量阴跌是"无人接盘"而非"恐慌错杀"（强弱分化日里表现为持续阴跌）
       // 复盘（沪深300涨幅前后各100只，2026-11-10）：缩量单53笔平均-0.26%、胜率30%；放量单全部为正
       // 仅豁免 UP 趋势——强势股缩量回踩属洗盘
-      if (volRatio < 1 && !(trend && trend.trend === 'UP')) { f.push('缩量下跌·不低吸'); continue; }
+      if (volRatio < 1 && !(trend && trend.trend === 'UP')) { f.push('缩量下跌·不低吸'); _dipBlock('缩量下跌' + volRatio.toFixed(2) + 'x'); continue; }
       if (volRatio >= 2) {
         if (volFastDrop) { score += 2; f.push('放量急跌 ' + volRatio.toFixed(1) + 'x'); }
-        else if (volRatio >= 3) { f.push('放量阴跌 ' + volRatio.toFixed(1) + 'x · 持续派发'); continue; }
+        else if (volRatio >= 3) { f.push('放量阴跌 ' + volRatio.toFixed(1) + 'x · 持续派发'); _dipBlock('放量阴跌' + volRatio.toFixed(1) + 'x'); continue; }
         else { score -= 1; f.push('放量阴跌 ' + volRatio.toFixed(1) + 'x'); }
       } else if (volRatio >= cfg.volSpike) { score += 1; f.push('放量 ' + volRatio.toFixed(1) + 'x'); }
       if (boardChg <= 0) { score += 1; f.push('板块 ' + boardChg.toFixed(2) + '%'); }
@@ -3642,7 +3648,7 @@ function processMinuteTTrades() {
           if (flow.net <= -8e7) { score -= 1; f.push('大额流出'); } // ≥8000万：重罚
         }
       }
-      if (flow && flow.net <= -1.5e8) continue; // 主力净流出≥1.5亿：否决低吸（接飞刀）
+      if (flow && flow.net <= -1.5e8) { _dipBlock('主力净流出≥1.5亿'); continue; } // 主力净流出≥1.5亿：否决低吸（接飞刀）
       if (posInDay <= 0.2) { score += 1; f.push('贴近当日低点'); }
       if (speed <= -cfg.devThr) { score += 1; f.push('5分钟急跌 ' + speed.toFixed(2) + '%'); }
       if (ownChg <= -cfg.deepDrop) { score += 2; f.push('深跌 ' + ownChg.toFixed(2) + '%'); }
@@ -3659,8 +3665,10 @@ function processMinuteTTrades() {
       //  昨日≤-5%=恐慌已释放可低吸，昨日≥+5%=强势股急杀是洗盘，UP趋势股盘中急杀不受限）
       const _yN = rawDailyData.length;
       const yChg = _yN >= 2 && rawDailyData[_yN - 2] > 0 ? (rawDailyData[_yN - 1] - rawDailyData[_yN - 2]) / rawDailyData[_yN - 2] * 100 : -99;
-      if (yChg > -5 && yChg < 5 && !(trend && trend.trend === 'UP')) continue;
-      if (score >= cfg.scoreNeed + lowGapPenalty + downPenalty) {
+      if (yChg > -5 && yChg < 5 && !(trend && trend.trend === 'UP')) { _dipBlock('平庸区禁低吸(昨日' + yChg.toFixed(1) + '%)'); continue; }
+      const _dipNeed = cfg.scoreNeed + lowGapPenalty + downPenalty;
+      if (score >= _dipNeed) {
+        _dipBlock('放行·评分' + score + '≥' + _dipNeed);
         let slW = cfg.stopLoss, tpW = cfg.minSpread;
         // 强趋势UP：止盈仍放宽（更易落袋）；止损仅在价格仍在昨收之上时才放宽
         // 天齐锂业案例：已跌破昨收仍把止损放到2.24%，多亏0.6%
@@ -3675,6 +3683,9 @@ function processMinuteTTrades() {
           ownChg:+ownChg.toFixed(2), boardChg:+boardChg.toFixed(2), marketChg:+marketChg.toFixed(2), volRatio:+volRatio.toFixed(2),
           speakText:'T买点提示，价格' + b.price.toFixed(2) + '元'
         });
+      } else {
+        // 评分不足：把放行所需的差距写清楚，便于事后核对"为什么没提示"
+        _dipBlock('评分' + score + '<' + _dipNeed + (lowGapPenalty ? '(含低开惩罚)' : '') + (downPenalty ? '(含强趋势DOWN)' : ''));
       }
     } else {
       // ---- 反T高抛（空仓先卖后买）----
