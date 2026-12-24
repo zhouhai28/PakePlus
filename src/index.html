@@ -269,6 +269,8 @@ console.log('[影子模式] 调试入口已就绪：__sectorShadowDump() / __sec
 <div class="context-menu-item" id="menuClearStopLoss" style="display: none;">清除止损价</div>
 <div class="context-menu-item" id="menuJoinShadow">加入影子记录</div>
 <div class="context-menu-item" id="menuExitShadow">退出影子记录</div>
+<div class="context-menu-item" id="menuMarkPos">标记为持仓</div>
+<div class="context-menu-item" id="menuUnmarkPos" style="display: none;">取消持仓标记</div>
 </div>
 <div class="context-menu" id="markContextMenu">
 <div class="context-menu-item" id="menuDelBuyMark">删除买点(含配对卖点)</div>
@@ -1039,6 +1041,7 @@ function _shadowInitState() {
       if (r.ownChg > st.peak) st.peak = r.ownChg;
       if (r.would) st.fired = true;
       if (r.nfire) st.nfired = true;
+      if (r.red) st.redFired = true;
     });
   } catch (e) {}
 }
@@ -1232,6 +1235,16 @@ async function shadowSampleTick(force, bypass) {
     const _gateTxt = (_gd && _gd.v && Date.now() - _gd.ts < 5 * 60 * 1000) ? _gd.v : '';
     const _dd2 = (typeof _dipGateDiag !== 'undefined') ? _dipGateDiag[s.code] : null;
     const _dipGateTxt = (_dd2 && _dd2.v && Date.now() - _dd2.ts < 5 * 60 * 1000) ? _dd2.v : '';
+    // 减仓观察（仅限持仓标记股）：距当日高点回落≥0.5pp + 指数5分钟动量转负 + 指数为负
+    // 与反T的区别：不要求当日回补、不设 peak≥4 门槛，因此在大盘走弱日也能给出提示
+    let _red = '', _redPx = '';
+    if (positionMarks[s.code] && high > 0 && isFinite(price)) {
+      const _ddHigh = +((high - price) / high * 100).toFixed(2);
+      if (st.redFired == null) st.redFired = false;
+      if (!st.redFired && _ddHigh >= 0.5 && mom5b != null && mom5b < 0 && sb < 0) {
+        st.redFired = true; _red = 1; _redPx = ownChg;
+      } else { _red = 0; }
+    }
     sectorShadowRecord({
       type: 'snap', src: 'batch', code: s.code, ind: _ind,
       name: s.name || (sq && sq.name), bk: bk || 'NA',
@@ -1239,6 +1252,7 @@ async function shadowSampleTick(force, bypass) {
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
       atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
+      red: _red, redPx: _redPx,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
       amt: (d.f6 != null && isFinite(+d.f6)) ? Math.round(+d.f6 / 1e8 * 100) / 100 : null, // 成交额（亿元）
@@ -1274,10 +1288,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
@@ -4931,8 +4945,11 @@ function openMonitorMenu(code, x, y) {
   document.getElementById('menuClearStopLoss').style.display = sl > 0 ? 'flex' : 'none';
   document.getElementById('menuJoinShadow').style.display = shadowOn ? 'none' : 'flex';
   document.getElementById('menuExitShadow').style.display = shadowOn ? 'flex' : 'none';
+  const posOn = !!positionMarks[code];
+  document.getElementById('menuMarkPos').style.display = posOn ? 'none' : 'flex';
+  document.getElementById('menuUnmarkPos').style.display = posOn ? 'flex' : 'none';
   watchMonitorMenu.style.left = Math.min(x, Math.max(0, window.innerWidth - 180)) + 'px';
-  watchMonitorMenu.style.top = Math.min(y, Math.max(0, window.innerHeight - 220)) + 'px';
+  watchMonitorMenu.style.top = Math.min(y, Math.max(0, window.innerHeight - 300)) + 'px';
   watchMonitorMenu.classList.add('show');
   contextMenu.classList.remove('show');
 }
@@ -4972,6 +4989,28 @@ document.getElementById('menuExitShadow').addEventListener('click', () => {
   }
   watchMonitorMenu.classList.remove('show');
 });
+document.getElementById('menuMarkPos').addEventListener('click', () => {
+  const code = _monitorMenuCode;
+  const w = watchlist.find(x => x.code === code);
+  const name = (w && w.name) || code;
+  if (code) {
+    positionMarks[code] = { t: Date.now(), name };
+    savePositionMarks();
+    statusEl.innerHTML = '<span class="badge green">已标记持仓 ' + name + '（参与减仓观察）</span>';
+  }
+  watchMonitorMenu.classList.remove('show');
+});
+document.getElementById('menuUnmarkPos').addEventListener('click', () => {
+  const code = _monitorMenuCode;
+  const w = watchlist.find(x => x.code === code);
+  const name = (w && w.name) || code;
+  if (code) {
+    delete positionMarks[code];
+    savePositionMarks();
+    statusEl.innerHTML = '<span class="badge orange">已取消持仓标记 ' + name + '</span>';
+  }
+  watchMonitorMenu.classList.remove('show');
+});
 // ============================================================
 // 自选股止损价：右键设置 → 盘中触发后右上角红字提示（每只每天一次）
 // ============================================================
@@ -4979,6 +5018,11 @@ const STOP_LOSS_KEY = 'stopLoss_v1';
 let stopLossMap = {};
 try { stopLossMap = JSON.parse(localStorage.getItem(STOP_LOSS_KEY) || '{}') || {}; } catch (e) { stopLossMap = {}; }
 function saveStopLossMap() { try { localStorage.setItem(STOP_LOSS_KEY, JSON.stringify(stopLossMap)); } catch (e) {} }
+// 持仓标记：只有被标记的股票才参与「减仓提示」判定（减仓≠反T，卖出后不要求当日回补）
+const POS_MARK_KEY = 'position_marks_v1';
+let positionMarks = {};
+try { positionMarks = JSON.parse(localStorage.getItem(POS_MARK_KEY) || '{}') || {}; } catch (e) { positionMarks = {}; }
+function savePositionMarks() { try { localStorage.setItem(POS_MARK_KEY, JSON.stringify(positionMarks)); } catch (e) {} }
 let _stopLossEditingCode = '';
 function openStopLossModal(code) {
   _stopLossEditingCode = code;
