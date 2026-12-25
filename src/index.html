@@ -1150,6 +1150,20 @@ async function shadowSampleTick(force, bypass) {
       _proxyBoard[k] = { chg: avg, mom: _sectorHistMom('PX_' + k) };
     }
   } catch (e) {}
+  // 市场态（只记录，不参与任何判定）：全池涨占比 + 全池均涨幅
+  // 目的：事后验证"单边下跌日是否需要收紧低吸"。先取证，不先改闸门。
+  let _brPct = '', _mktAvg = '', _mktState = '';
+  try {
+    const _ol = [];
+    for (const s of SHADOW_SAMPLES) {
+      const d = map[s.code]; if (d && isFinite(+d.f3)) _ol.push(+(+d.f3));
+    }
+    if (_ol.length >= 10) {
+      _brPct = Math.round(_ol.filter(v => v > 0).length / _ol.length * 100);
+      _mktAvg = +(_ol.reduce((a, b) => a + b, 0) / _ol.length).toFixed(2);
+      _mktState = (_brPct < 25 && _mktAvg <= -1) ? 'down' : ((_brPct >= 60 && _mktAvg >= 0.5) ? 'up' : 'mixed');
+    }
+  } catch (e) {}
   for (const s of SHADOW_SAMPLES) {
     const d = map[s.code];
     if (!d || !isFinite(+d.f3)) continue;
@@ -1238,6 +1252,18 @@ async function shadowSampleTick(force, bypass) {
     // 减仓观察（仅限持仓标记股）：距当日高点回落≥0.5pp + 指数5分钟动量转负 + 指数为负
     // 与反T的区别：不要求当日回补、不设 peak≥4 门槛，因此在大盘走弱日也能给出提示
     let _red = '', _redPx = '';
+    // 低吸"跌到位"取证（只记录，不参与判定）：
+    //   站均价 = 现价是否站上分时均价(VWAP=成交额/成交量)
+    //   距低% = 现价距当日最低的反弹幅度，用来区分"还在下跌"与"已止跌"
+    let _aboveAvg = '', _lowUp = '';
+    {
+      const _f5 = +d.f5, _f6 = +d.f6;
+      if (_f5 > 0 && _f6 > 0 && price > 0) {
+        const _vwap = _f6 / (_f5 * 100);
+        _aboveAvg = price >= _vwap ? 1 : 0;
+      }
+      if (low > 0 && price > 0) _lowUp = +((price - low) / low * 100).toFixed(2);
+    }
     if (positionMarks[s.code] && high > 0 && isFinite(price)) {
       const _ddHigh = +((high - price) / high * 100).toFixed(2);
       if (st.redFired == null) st.redFired = false;
@@ -1252,7 +1278,8 @@ async function shadowSampleTick(force, bypass) {
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
       atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
-      red: _red, redPx: _redPx,
+      red: _red, redPx: _redPx, brPct: _brPct, mktAvg: _mktAvg, mktState: _mktState,
+      aboveAvg: _aboveAvg, lowUp: _lowUp,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
       amt: (d.f6 != null && isFinite(+d.f6)) ? Math.round(+d.f6 / 1e8 * 100) / 100 : null, // 成交额（亿元）
@@ -1288,10 +1315,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','涨占比','全池均','市场态','站均价','距低%'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.brPct, r.mktAvg, r.mktState, r.aboveAvg, r.lowUp].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
