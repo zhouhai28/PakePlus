@@ -1252,18 +1252,9 @@ async function shadowSampleTick(force, bypass) {
     // 减仓观察（仅限持仓标记股）：距当日高点回落≥0.5pp + 指数5分钟动量转负 + 指数为负
     // 与反T的区别：不要求当日回补、不设 peak≥4 门槛，因此在大盘走弱日也能给出提示
     let _red = '', _redPx = '';
-    // 低吸"跌到位"取证（只记录，不参与判定）：
-    //   站均价 = 现价是否站上分时均价(VWAP=成交额/成交量)
-    //   距低% = 现价距当日最低的反弹幅度，用来区分"还在下跌"与"已止跌"
-    let _aboveAvg = '', _lowUp = '';
-    {
-      const _f5 = +d.f5, _f6 = +d.f6;
-      if (_f5 > 0 && _f6 > 0 && price > 0) {
-        const _vwap = _f6 / (_f5 * 100);
-        _aboveAvg = price >= _vwap ? 1 : 0;
-      }
-      if (low > 0 && price > 0) _lowUp = +((price - low) / low * 100).toFixed(2);
-    }
+    // 「暴跌次日」被拦信号取证：影子本已触发(wouldFire/nfire)却被该闸门拦下的那一根，单独打标
+    // 跨日统计这道闸门的净效果（拦对 vs 拦错），取证期间不改变任何判定
+    const _ndBlock = (_gateTxt.indexOf('暴跌次日') === 0 && (wouldFire || nfire)) ? 1 : '';
     if (positionMarks[s.code] && high > 0 && isFinite(price)) {
       const _ddHigh = +((high - price) / high * 100).toFixed(2);
       if (st.redFired == null) st.redFired = false;
@@ -1279,7 +1270,7 @@ async function shadowSampleTick(force, bypass) {
       sb, mom5b, db, dr, c1, c2,
       atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
       red: _red, redPx: _redPx, brPct: _brPct, mktAvg: _mktAvg, mktState: _mktState,
-      aboveAvg: _aboveAvg, lowUp: _lowUp,
+      ndBlock: _ndBlock,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
       amt: (d.f6 != null && isFinite(+d.f6)) ? Math.round(+d.f6 / 1e8 * 100) / 100 : null, // 成交额（亿元）
@@ -1315,10 +1306,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','涨占比','全池均','市场态','站均价','距低%'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','涨占比','全池均','市场态','次日拦'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.brPct, r.mktAvg, r.mktState, r.aboveAvg, r.lowUp].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.brPct, r.mktAvg, r.mktState, r.ndBlock].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
@@ -3751,7 +3742,7 @@ function processMinuteTTrades() {
       const antiDropMin = _indProf.antiDrop;
       if (ownChg > antiMaxChg) { f.push('涨幅' + ownChg.toFixed(1) + '% >' + antiMaxChg + '· 强势区不做反T'); _antiBlock('涨幅超上限' + antiMaxChg); continue; }
       if (trend.trend === 'DOWN' && trend.strength >= 2 && ownChg < 5) {
-        f.push('暴跌次日不做反T'); _antiBlock('暴跌次日'); continue;
+        f.push('暴跌次日不做反T'); _antiBlock('暴跌次日·低开' + trend.openPct.toFixed(2) + '%·强度' + trend.strength); continue;
       }
       if (_tTradeState.lastStopSide === 'short' && i - _tTradeState.lastStopIdx < 30) { f.push('反T止损冷却中'); _antiBlock('止损冷却'); continue; } // 刚被止损30根内不再同向开空
       if (i < 10) { f.push('开盘10分钟不做反T'); _antiBlock('开盘10分钟'); continue; } // 早盘价格发现未完成，抢跑高抛极易卖在拉升初段（蓝思科技09:36案例）
