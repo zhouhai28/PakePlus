@@ -1251,7 +1251,7 @@ async function shadowSampleTick(force, bypass) {
     const _dipGateTxt = (_dd2 && _dd2.v && Date.now() - _dd2.ts < 5 * 60 * 1000) ? _dd2.v : '';
     // 减仓观察（仅限持仓标记股）：距当日高点回落≥0.5pp + 指数5分钟动量转负 + 指数为负
     // 与反T的区别：不要求当日回补、不设 peak≥4 门槛，因此在大盘走弱日也能给出提示
-    let _red = '', _redPx = '';
+    let _red = '', _redPx = '', _redGap = '', _redVpd = '', _redIdx = '';
     // 「暴跌次日」被拦信号取证：影子本已触发(wouldFire/nfire)却被该闸门拦下的那一根，单独打标
     // 跨日统计这道闸门的净效果（拦对 vs 拦错），取证期间不改变任何判定
     const _ndBlock = (_gateTxt.indexOf('暴跌次日') === 0 && (wouldFire || nfire)) ? 1 : '';
@@ -1260,6 +1260,12 @@ async function shadowSampleTick(force, bypass) {
       if (st.redFired == null) st.redFired = false;
       if (!st.redFired && _ddHigh >= 0.5 && mom5b != null && mom5b < 0 && sb < 0) {
         st.redFired = true; _red = 1; _redPx = ownChg;
+        // 减仓触发时的结构信息（只记录）：低开缺口、量比、指数涨幅
+        // 用来判断"指数跌幅浅 + 个股深跌"这类减仓是否该暂停
+        const _o17 = +d.f17, _yc18 = +d.f18;
+        if (_o17 > 0 && _yc18 > 0) _redGap = +((_o17 - _yc18) / _yc18 * 100).toFixed(2);
+        if (vpd != null) _redVpd = vpd;
+        _redIdx = sb;
       } else { _red = 0; }
     }
     sectorShadowRecord({
@@ -1269,7 +1275,8 @@ async function shadowSampleTick(force, bypass) {
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
       atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
-      red: _red, redPx: _redPx, brPct: _brPct, mktAvg: _mktAvg, mktState: _mktState,
+      red: _red, redPx: _redPx, redGap: _redGap, redVpd: _redVpd, redIdx: _redIdx,
+      brPct: _brPct, mktAvg: _mktAvg, mktState: _mktState,
       ndBlock: _ndBlock,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
       mainNet: (d.f62 != null && isFinite(+d.f62)) ? Math.round(+d.f62 / 1e4) : null,   // 主力净流入（万元）
@@ -1306,10 +1313,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','涨占比','全池均','市场态','次日拦'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','减仓低开','减仓量比','减仓指数','涨占比','全池均','市场态','次日拦'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.brPct, r.mktAvg, r.mktState, r.ndBlock].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.redGap, r.redVpd, r.redIdx, r.brPct, r.mktAvg, r.mktState, r.ndBlock].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
