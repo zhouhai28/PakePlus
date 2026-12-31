@@ -1080,7 +1080,7 @@ async function shadowSampleTick(force, bypass) {
   let _src = 'ulist';
   try {
     const path = '/api/qt/ulist.np/get?fltt=2&secids=' + secids +
-      '&fields=f2,f3,f5,f6,f8,f10,f15,f16,f18,f62,f12&ut=bd1d9ddb04089700cf9c27f6f7426281';
+      '&fields=f2,f3,f5,f6,f8,f10,f15,f16,f17,f18,f62,f12&ut=bd1d9ddb04089700cf9c27f6f7426281';
     const resp = await fetchEM(path, {});
     const json = await resp.json();
     const diff = json && json.data && json.data.diff;
@@ -1093,7 +1093,7 @@ async function shadowSampleTick(force, bypass) {
     if (map[s.code] && isFinite(+map[s.code].f3)) continue;
     try {
       const u = '/api/qt/stock/get?fltt=2&secid=' + s.secid +
-        '&fields=f2,f3,f5,f6,f8,f10,f12,f15,f16,f18,f62&ut=bd1d9ddb04089700cf9c27f6f7426281';
+        '&fields=f2,f3,f5,f6,f8,f10,f12,f15,f16,f17,f18,f62&ut=bd1d9ddb04089700cf9c27f6f7426281';
       const resp = await fetchEM(u, {});
       const j = await resp.json();
       const d = j && j.data;
@@ -1251,7 +1251,7 @@ async function shadowSampleTick(force, bypass) {
     const _dipGateTxt = (_dd2 && _dd2.v && Date.now() - _dd2.ts < 5 * 60 * 1000) ? _dd2.v : '';
     // 减仓观察（仅限持仓标记股）：距当日高点回落≥0.5pp + 指数5分钟动量转负 + 指数为负
     // 与反T的区别：不要求当日回补、不设 peak≥4 门槛，因此在大盘走弱日也能给出提示
-    let _red = '', _redPx = '', _redGap = '', _redVpd = '', _redIdx = '';
+    let _red = '', _redPx = '', _redGap = '', _redVpd = '', _redIdx = '', _redOk = '';
     // 「暴跌次日」被拦信号取证：影子本已触发(wouldFire/nfire)却被该闸门拦下的那一根，单独打标
     // 跨日统计这道闸门的净效果（拦对 vs 拦错），取证期间不改变任何判定
     const _ndBlock = (_gateTxt.indexOf('暴跌次日') === 0 && (wouldFire || nfire)) ? 1 : '';
@@ -1266,6 +1266,9 @@ async function shadowSampleTick(force, bypass) {
         if (_o17 > 0 && _yc18 > 0) _redGap = +((_o17 - _yc18) / _yc18 * 100).toFixed(2);
         if (vpd != null) _redVpd = vpd;
         _redIdx = sb;
+        // 减仓可用性（只记录）：触发时板块跌幅是否达到 -0.3%
+        // 八日 69 笔回放：板块≤-0.3% 时省损中位 +0.62pp（20/35 正确），板块>-0.3% 时 -1.11pp（4/34 正确）
+        _redOk = (bChg != null && bChg <= -0.3) ? 1 : 0;
       } else { _red = 0; }
     }
     sectorShadowRecord({
@@ -1275,7 +1278,7 @@ async function shadowSampleTick(force, bypass) {
       ownChg, amp, pos, pkc: +st.peak.toFixed(2), would: wouldFire ? 1 : 0, wdip: wouldDip,
       sb, mom5b, db, dr, c1, c2,
       atr5, tpk, tdr, nfire, vpd, wnear: _wN.v, wneark: _wN.k, nnear: _nN.v, nneark: _nN.k, gate: _gateTxt, dipgate: _dipGateTxt,
-      red: _red, redPx: _redPx, redGap: _redGap, redVpd: _redVpd, redIdx: _redIdx,
+      red: _red, redPx: _redPx, redGap: _redGap, redVpd: _redVpd, redIdx: _redIdx, redOk: _redOk,
       brPct: _brPct, mktAvg: _mktAvg, mktState: _mktState,
       ndBlock: _ndBlock,
       p5h: dd ? dd.p5h : null, p5l: dd ? dd.p5l : null, yclose: dd ? dd.yclose : null,
@@ -1313,10 +1316,10 @@ function setShadowEnabled(on) {
 document.getElementById('shadowToggleBtn').addEventListener('click', () => setShadowEnabled(!_shadowOn()));
 // 影子记录字段 → CSV（带 BOM，Excel 直接打开不乱码）
 function shadowCsvText(rows) {
-  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','减仓低开','减仓量比','减仓指数','涨占比','全池均','市场态','次日拦'];
+  const head = ['时间','日期','代码','名称','行业','来源','个股涨跌','板块涨跌','板块动量5m','指数涨跌','指数动量5m','峰值涨幅','would','wdip','db','dr','c1','c2','atr5','tpk','tdr','nfire','近触发','近触发卡点','ATR近触发','ATR卡点','量比','国证2000涨跌','国证2000动量5m','板块来源','实盘拦截','低吸拦截','减仓','减仓价','减仓低开','减仓量能','减仓指数','减仓可用','涨占比','全池均','市场态','次日拦'];
   const esc = v => { if (v == null) return ''; const s = String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [head.join(',')];
-  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.redGap, r.redVpd, r.redIdx, r.brPct, r.mktAvg, r.mktState, r.ndBlock].map(esc).join(',')));
+  rows.forEach(r => lines.push([r.t, r.d, r.code, r.name, r.ind, r.src, r.ownChg, r.chg, r.mom5, r.sb, r.mom5b, r.pkc, r.would, r.wdip, r.db, r.dr, r.c1, r.c2, r.atr5, r.tpk, r.tdr, r.nfire, r.wnear, r.wneark, r.nnear, r.nneark, r.vpd, r.zz, r.zzm, r.bsrc, r.gate, r.dipgate, r.red, r.redPx, r.redGap, r.redVpd, r.redIdx, r.redOk, r.brPct, r.mktAvg, r.mktState, r.ndBlock].map(esc).join(',')));
   return '\uFEFF' + lines.join('\r\n') + '\r\n';
 }
 // 打包环境无法自动保存时的兜底：弹出全文，用户复制后手动另存
@@ -3651,6 +3654,13 @@ function processMinuteTTrades() {
       // 个股崩塌保护：日内跌幅≥2.5个目标价差（上限-5%）且板块不弱 → 独立崩塌，均值回归失效
       // 益丰药房案例：-5.10%、-6.35% 两次抄底均被止损，全天收-6.46%
       if (ownChg <= -Math.min(cfg.minSpread * 2.5, 5) && boardChg > 0) { f.push('个股崩塌·不低吸'); _dipBlock('个股崩塌(板块仍强)'); continue; }
+      // 板块崩溃日不低吸：7个交易日 71 笔回放，板块≥-1% 时持有中位 +0.87pp / 盈利 64%，
+      // 板块≤-3% 时仅 12% 盈利、持有中位 -0.61pp；低吸依赖"板块没崩的个股错杀"，板块同步崩塌时没有均值回归
+      // 板块数据缺失（none/nodata）时不启用该闸门，避免把"无数据"当成"板块崩"
+      if (boardChg != null && boardChg < -1) {
+        f.push('板块 ' + boardChg.toFixed(2) + '% < -1% · 低吸暂停');
+        _dipBlock('板块' + boardChg.toFixed(2) + '<-1'); continue;
+      }
       // 瀑布保护：5分钟跌超2%＝下跌最快处，此时接刀等于在最大速度点买入，应等速度衰减
       // 元利科技(-2.43%)、传音控股(-2.52%)均在此位置买入后立即被止损；盈利样本速度均≤1.5%
       if (speed <= -2) { f.push('5分钟瀑布·等速度衰减'); _dipBlock('5分钟瀑布' + speed.toFixed(2)); continue; }
@@ -3753,6 +3763,10 @@ function processMinuteTTrades() {
       }
       if (_tTradeState.lastStopSide === 'short' && i - _tTradeState.lastStopIdx < 30) { f.push('反T止损冷却中'); _antiBlock('止损冷却'); continue; } // 刚被止损30根内不再同向开空
       if (i < 10) { f.push('开盘10分钟不做反T'); _antiBlock('开盘10分钟'); continue; } // 早盘价格发现未完成，抢跑高抛极易卖在拉升初段（蓝思科技09:36案例）
+      // 尾盘不做反T：16个交易日回放，13:30 之后共 13 笔全部未达标（回补中位 +0.31pp、卖飞中位 +0.25pp）
+      // 尾盘冲高后既没有足够回落空间，也不足以覆盖双边成本，属无效信号区
+      const _bhm = (b.time || '').slice(0, 5);
+      if (_bhm >= '13:30') { f.push('尾盘13:30后不做反T'); _antiBlock('尾盘13:30后'); continue; }
       if (nearLimitUp) { f.push('临近/封死涨停 · 不做反T'); _antiBlock('涨停'); continue; } // 涨停板上卖出无法回补，且次日多继续强势
       if (verticalSurge) { f.push('垂直拉升 · 顶部未确认'); _antiBlock('垂直拉升'); continue; } // RSI极端超买+5分钟猛拉+封在当日最高=还在冲板，不是顶
       // 卖点必须已明显离开当日最高价（≥0.3%）：贴着高点卖出等于赌顶，海能达09:59距高仅0.12%卖在拉升中段
